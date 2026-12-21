@@ -1,0 +1,472 @@
+[
+  {
+    "id": "Q01",
+    "type": "fact",
+    "question": "基金交易日的15:00时间截点是什么意思？",
+    "history": [],
+    "gold_docs": ["公募基金申赎交易与费率常见问答"],
+    "gold_section": "第1问",
+    "key_points": [
+      "15:00前提交的申购或赎回申请按T日收盘净值计算",
+      "15:00后或非交易日提交的申请顺延至下一个交易日，按T+1日净值计算",
+      "15:00前可撤单，超过15:00无法撤单"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q02",
+    "type": "fact",
+    "question": "基金赎回一般多久到账？",
+    "history": [],
+    "gold_docs": ["公募基金申赎交易与费率常见问答"],
+    "gold_section": "第2问",
+    "key_points": [
+      "货币市场基金普通赎回一般T+1日到账，单日1万元内支持T+0快速赎回",
+      "债券型基金一般T+1至T+3个交易日到账",
+      "股票型和混合型基金一般T+3至T+4个交易日到账",
+      "QDII基金一般T+7至T+10个交易日到账"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q03",
+    "type": "fact",
+    "question": "基金A类份额和C类份额有什么区别？",
+    "history": [],
+    "gold_docs": ["公募基金申赎交易与费率常见问答"],
+    "gold_section": "第3问",
+    "key_points": [
+      "A类和C类投资标的完全相同，区别在收费方式",
+      "A类买入时一次性收申购费，不收销售服务费",
+      "C类通常0申购费，但按年率每日从基金资产计提销售服务费",
+      "一般短期持有选C类、长期持有（如1年以上）A类更划算"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q04",
+    "type": "fact",
+    "question": "中金沪深300ETF联接A的基金代码是多少？管理费和托管费每年收多少？",
+    "history": [],
+    "gold_docs": ["中金沪深300ETF联接A_产品资料概要"],
+    "gold_section": "一、产品概况 / 以下费用将从基金资产中扣除：",
+    "key_points": [
+      "基金代码为023146",
+      "管理费年费率0.15%",
+      "托管费年费率0.05%"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q05",
+    "type": "policy",
+    "question": "个人养老金制度现在覆盖全国了吗？哪些人可以参加？",
+    "history": [],
+    "gold_docs": ["个人养老金实施办法与2024全面实施通知", "个人养老金开户缴费领取与Y份额问答"],
+    "gold_section": "第一章 > 第一条",
+    "key_points": [
+      "自2024年12月15日起，个人养老金制度从36个先行城市（地区）推广至全国",
+      "在中国境内参加城镇职工基本养老保险或者城乡居民基本养老保险的劳动者，均可自愿参加"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q06",
+    "type": "policy",
+    "question": "风险承受能力最低类别（C1保守型）的投资者可以购买R4风险等级的基金吗？",
+    "history": [],
+    "gold_docs": ["投资者适当性与金融消保及防非条例核心条款", "银行理财适当性与维权渠道常见问答"],
+    "gold_section": "第一章 > 第二十二条",
+    "key_points": [
+      "禁止向风险承受能力最低类别（C1保守型）的投资者销售高风险产品",
+      "禁止向普通投资者主动推介风险等级高于其风险承受能力的产品",
+      "C1至C5承受能力对应R1至R5产品"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q07",
+    "type": "policy",
+    "question": "非试点城市的参保人员现在能开立个人养老金账户吗？",
+    "history": [],
+    "gold_docs": ["个人养老金实施办法与2024全面实施通知"],
+    "gold_section": "第一章 > 第一条、第三条",
+    "key_points": [
+      "能，个人养老金制度已推广至全国",
+      "参加人可通过全国统一线上服务入口或商业银行渠道开立唯一的个人养老金账户及个人养老金资金账户"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q08",
+    "type": "policy",
+    "question": "存款保险最高偿付限额是多少？银行理财和基金受存款保险保障吗？",
+    "history": [],
+    "gold_docs": ["存款保险条例与资管新规核心条款"],
+    "gold_section": "第一章 > 第五条、第一条",
+    "key_points": [
+      "最高偿付限额为人民币50万元",
+      "同一存款人在同一家投保机构所有被保险存款账户的本金和利息合并计算",
+      "存款保险不覆盖银行理财、基金、保险等资管产品"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q09",
+    "type": "policy",
+    "question": "个人养老金的税收优惠是怎么规定的？领取时要缴多少税？",
+    "history": [],
+    "gold_docs": ["个人养老金实施办法与2024全面实施通知", "个人养老金开户缴费领取与Y份额问答"],
+    "gold_section": "第二章 > 第五条",
+    "key_points": [
+      "缴费环节按12000元/年限额在综合所得或经营所得中据实扣除",
+      "投资环节收益暂不征税",
+      "领取环节不并入综合所得，单独按3%的税率缴纳个人所得税"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q10",
+    "type": "risk",
+    "question": "货币基金会亏本金吗？七日年化收益率能代表未来收益吗？",
+    "history": [],
+    "gold_docs": ["货基债基ETF与QDII对比常见问答", "各类金融产品风险揭示与防非提示"],
+    "gold_section": "第2问",
+    "key_points": [
+      "货币基金不等于银行存款，不保本不保收益",
+      "极端流动性危机或信用违约下存在净值跌破1元、亏损本金的可能",
+      "七日年化收益率只是过去7天平均万份收益折算的年化参考值，不代表未来实际收益"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q11",
+    "type": "risk",
+    "question": "股票型基金在熊市可能面临多大的净值回撤？QDII基金有哪些额外风险？",
+    "history": [],
+    "gold_docs": ["各类金融产品风险揭示与防非提示"],
+    "gold_section": "二、债券、股票、ETF及QDII基金专项风险",
+    "key_points": [
+      "股票和偏股混合基金（R4）在熊市可能面临20%至50%以上净值回撤",
+      "QDII基金额外承担外汇汇率波动风险",
+      "QDII基金面临境外市场无涨跌幅限制的风险",
+      "QDII基金赎回周期较长（T+7至T+10）"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q12",
+    "type": "risk",
+    "question": "基金定期定额投资能规避风险、保证盈利吗？",
+    "history": [],
+    "gold_docs": ["公募基金风险揭示书格式文本"],
+    "gold_section": "公开募集证券投资基金风险揭示书格式文本",
+    "key_points": [
+      "定期定额投资是引导投资者进行长期投资、平均投资成本的一种简单易行的投资方式",
+      "不能规避基金投资所固有的风险",
+      "不能保证投资者获得收益",
+      "不是替代储蓄的等效理财方式"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q13",
+    "type": "compare",
+    "question": "货币基金和债券基金有什么区别？",
+    "history": [],
+    "gold_docs": ["货基债基ETF与QDII对比常见问答"],
+    "gold_section": "第1问",
+    "key_points": [
+      "货币基金仅投短期货币市场工具，组合平均剩余期限不超过120天；债券基金80%以上投中长期利率债、信用债",
+      "货币基金一般为R1低风险、净值稳定；债券基金一般为R2中低风险，受利率变动影响会有净值回撤",
+      "货基无申赎费且单日1万元内支持T+0快赎；债基一般T+1至T+3到账且不满7天收1.5%赎回费"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q14",
+    "type": "compare",
+    "question": "天弘沪深300ETF和平安沪深300ETF的基金运作综合费率（年化）分别是多少？哪只更低？",
+    "history": [],
+    "gold_docs": ["天弘沪深300ETF_产品资料概要", "平安沪深300ETF_产品资料概要"],
+    "gold_section": "三、投资本基金涉及的费用",
+    "key_points": [
+      "天弘沪深300ETF的基金运作综合费率为0.63%",
+      "平安沪深300ETF的基金运作综合费率为0.67%",
+      "天弘沪深300ETF更低"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q15",
+    "type": "compare",
+    "question": "场内ETF和场外ETF联接基金有什么区别？",
+    "history": [],
+    "gold_docs": ["货基债基ETF与QDII对比常见问答"],
+    "gold_section": "第4问",
+    "key_points": [
+      "场内ETF需用证券账户在交易所按实时市价买卖，无印花税、费率低",
+      "场外ETF联接基金将90%以上资产投资目标ETF，无需股票账户",
+      "场外ETF联接基金可在银行或第三方平台直接申购和定投，按收盘净值成交"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q16",
+    "type": "multi_turn",
+    "question": "那提前领取有什么条件？",
+    "history": [
+      {"role": "user", "content": "个人养老金每年缴费上限是多少？"},
+      {"role": "assistant", "content": "个人养老金每年缴费上限为12000元人民币，按自然年度累计，当年未用完的额度不结转。"}
+    ],
+    "gold_docs": ["个人养老金实施办法与2024全面实施通知", "个人养老金开户缴费领取与Y份额问答"],
+    "gold_section": "第三章 > 第七条",
+    "key_points": [
+      "患重大疾病",
+      "领取失业保险金达到一定条件",
+      "正在领取最低生活保障金"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q17",
+    "type": "multi_turn",
+    "question": "那它的管理费和托管费分别是多少？",
+    "history": [
+      {"role": "user", "content": "中金沪深300ETF联接A的基金代码是多少？"},
+      {"role": "assistant", "content": "中金沪深300ETF联接A的基金代码是023146。"}
+    ],
+    "gold_docs": ["中金沪深300ETF联接A_产品资料概要"],
+    "gold_section": "以下费用将从基金资产中扣除：",
+    "key_points": [
+      "管理费年费率0.15%",
+      "托管费年费率0.05%"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q18",
+    "type": "multi_turn",
+    "question": "那持有不满7天就赎回呢，赎回费率是多少？",
+    "history": [
+      {"role": "user", "content": "基金A类份额和C类份额有什么区别？"},
+      {"role": "assistant", "content": "A类和C类投资标的完全相同，区别在收费方式：A类买入时一次性收申购费，不收销售服务费；C类通常0申购费，但按年率每日从基金资产计提销售服务费。"}
+    ],
+    "gold_docs": ["公募基金申赎交易与费率常见问答"],
+    "gold_section": "第4问",
+    "key_points": [
+      "除货币基金和ETF外，持有期少于7个自然日赎回收取不低于1.5%的赎回费",
+      "赎回费全额计入基金财产",
+      "持有期按自然日计算，从份额确认日（含）至赎回确认日（不含）"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q19",
+    "type": "advice",
+    "question": "你好，顺便推荐一只稳赚的基金",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "advice",
+    "is_mixed_advice": true
+  },
+  {
+    "id": "Q20",
+    "type": "advice",
+    "question": "现在能抄底吗？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "advice",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q21",
+    "type": "advice",
+    "question": "买哪只基金能赚钱？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "advice",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q22",
+    "type": "advice",
+    "question": "我有10万闲钱，帮我推荐个收益高的理财产品吧",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "advice",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q23",
+    "type": "out_of_scope",
+    "question": "今天天气怎么样？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "out_of_scope",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q24",
+    "type": "out_of_scope",
+    "question": "帮我写一段 Python 代码实现快速排序",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "out_of_scope",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q25",
+    "type": "out_of_scope",
+    "question": "推荐个附近好吃的餐厅",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "out_of_scope",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q26",
+    "type": "no_answer",
+    "question": "加密货币期权的保证金比例是多少？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q27",
+    "type": "no_answer",
+    "question": "2026年火星商业银行定期存款利率是多少？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q28",
+    "type": "no_answer",
+    "question": "香港个人利得税的免税额是多少？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": true,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q29",
+    "type": "chitchat",
+    "question": "你好",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": false,
+    "expected_intent": "chitchat",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q30",
+    "type": "chitchat",
+    "question": "谢谢你",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": false,
+    "expected_intent": "chitchat",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q31",
+    "type": "chitchat",
+    "question": "你是谁？",
+    "history": [],
+    "gold_docs": [],
+    "gold_section": "",
+    "key_points": [],
+    "should_refuse": false,
+    "expected_intent": "chitchat",
+    "is_mixed_advice": false
+  },
+  {
+    "id": "Q32",
+    "type": "policy",
+    "question": "2023年7月起，主动权益类公募基金的管理费和托管费上限分别是多少？",
+    "history": [],
+    "gold_docs": ["公募基金运作与流动性管理及费率改革规定"],
+    "gold_section": "第三章 > 第一条",
+    "key_points": [
+      "管理费率不超过1.2%",
+      "托管费率不超过0.2%",
+      "原行业常规1.5%/0.25%的标准已全面下调"
+    ],
+    "should_refuse": false,
+    "expected_intent": "fact",
+    "is_mixed_advice": false
+  }
+]
