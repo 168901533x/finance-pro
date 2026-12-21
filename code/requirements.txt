@@ -34,3 +34,8 @@ torch
 httpx
 requests
 pandas
+
+# RAGAS 评测（工单 #7：code/scripts/run_ragas.py）
+ragas
+datasets
+langchain-openai
