@@ -1,0 +1,5 @@
+﻿.env
+data_index/
+__pycache__/
+04-资料/processed/
+*.pyc
