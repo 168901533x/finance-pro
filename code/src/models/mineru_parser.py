@@ -131,11 +131,11 @@ def parse_pdf_to_md(pdf_path: str) -> str:
     if not model_config.MINERU_API_TOKEN:
         raise ParseError("MINERU_API_TOKEN 未配置，请在 code/.env 中填写")
 
-    last_exc: Optional[ParseError] = None
+    last_exc: Optional[Exception] = None
     for attempt in range(MINERU_MAX_ATTEMPTS):
         try:
             return _mineru_parse_once(path)
-        except ParseError as exc:
+        except (ParseError, requests.RequestException, zipfile.BadZipFile) as exc:
             last_exc = exc
             if attempt < MINERU_MAX_ATTEMPTS - 1:
                 logger.warning("MinerU 解析失败，重试 1 次: %s", exc)
