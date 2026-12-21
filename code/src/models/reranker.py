@@ -60,7 +60,7 @@ def rerank(query: str, documents: list[str]) -> list[dict[str, Any]]:
         raise ModelError(f"gte-rerank 调用失败: {exc}") from exc
 
     scored.sort(key=lambda x: x["score"], reverse=True)
-    logger.info("gte-rerank 打分完成: %s 条, top1=%.4f", len(scored), scored[0]["score"])
+    logger.info("%s 打分完成: %s 条, top1=%.4f", model_config.RERANK_MODEL, len(scored), scored[0]["score"])
     return scored
 
 
