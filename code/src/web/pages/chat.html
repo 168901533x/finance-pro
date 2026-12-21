@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>智能问答 · 金融知识库</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="chat-page">
+  <header class="topbar">
+    <div class="brand">金融知识库 · 智能问答</div>
+    <div class="topbar-right">
+      <a id="adminLink" class="nav-link" href="./import.html" hidden>知识库管理</a>
+      <span class="user-chip">
+        <span id="username"></span>
+        <span id="roleBadge" class="badge"></span>
+      </span>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button">退出登录</button>
+    </div>
+  </header>
+
+  <main class="chat-layout">
+    <aside class="sidebar">
+      <button id="newSessionBtn" class="btn btn-primary btn-block" type="button">+ 新建会话</button>
+      <div class="sidebar-title">历史会话</div>
+      <ul id="sessionList" class="session-list"></ul>
+      <button id="clearSessionBtn" class="btn btn-ghost btn-block" type="button">清空当前会话</button>
+    </aside>
+
+    <section class="chat-main">
+      <div id="emptyHint" class="empty-hint">
+        <h2>您好，我是金融知识库助手</h2>
+        <p>可以问我基金、政策法规、风险揭示类问题，例如“个人养老金每年缴费上限是多少？”</p>
+      </div>
+      <div id="messages" class="messages"></div>
+      <form id="chatForm" class="composer">
+        <textarea id="queryInput" rows="2" placeholder="请输入问题（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button id="sendBtn" class="btn btn-primary" type="submit">发送</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="./common.js"></script>
+  <script src="./chat.js"></script>
+</body>
+</html>

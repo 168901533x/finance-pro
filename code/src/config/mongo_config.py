@@ -14,3 +14,4 @@ MONGO_DB_NAME = "finance_kb"
 DOCUMENTS_COLLECTION = "documents"
 CHAT_HISTORY_COLLECTION = "chat_history"
 QA_LOGS_COLLECTION = "qa_logs"
+IMPORT_TASKS_COLLECTION = "import_tasks"  # Web 导入任务的进度与终态记录（PRD 8.2）

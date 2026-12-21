@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识库管理 · 金融知识库</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="manage-page">
+  <header class="topbar">
+    <div class="brand">金融知识库 · 知识库管理</div>
+    <div class="topbar-right">
+      <a class="nav-link" href="chat.html">智能问答</a>
+      <span class="user-chip">
+        <span id="username"></span>
+        <span id="roleBadge" class="badge"></span>
+      </span>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button">退出登录</button>
+    </div>
+  </header>
+
+  <main class="manage-main">
+    <section class="card upload-card">
+      <h2 class="section-title">导入资料</h2>
+      <div class="upload-grid">
+        <div>
+          <div id="dropzone" class="dropzone">
+            <div>拖拽文件到此处，或点击选择文件</div>
+            <div class="file-name" id="fileName">支持 .pdf / .docx / .md / .txt，单个不超过 50MB</div>
+          </div>
+          <input id="fileInput" type="file" accept=".pdf,.docx,.md,.txt" hidden>
+          <button id="uploadBtn" class="btn btn-primary btn-block" type="button" style="margin-top: 12px;">上传并导入</button>
+          <div id="uploadMessage" class="message-box" hidden></div>
+        </div>
+
+        <div>
+          <div class="meta-grid">
+            <div class="field">
+              <label for="doc_type">资料类型（可选，默认自动识别）</label>
+              <select id="doc_type">
+                <option value="">自动识别</option>
+                <option value="faq">faq 常见问答</option>
+                <option value="policy">policy 政策法规</option>
+                <option value="risk">risk 风险揭示</option>
+                <option value="fund">fund 基金产品</option>
+                <option value="other">other 其他</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="status">状态（可选，默认自动识别）</label>
+              <select id="status">
+                <option value="">自动识别</option>
+                <option value="effective">effective 上线</option>
+                <option value="expired">expired 下线</option>
+              </select>
+            </div>
+            <div class="field span-2">
+              <label for="file_title">资料标题（可选，默认取文件名）</label>
+              <input id="file_title" type="text" placeholder="例如：个人养老金实施办法">
+            </div>
+            <div class="field">
+              <label for="source_org">发布机构（可选）</label>
+              <input id="source_org" type="text" placeholder="例如：人社部">
+            </div>
+            <div class="field">
+              <label for="effective_date">生效日期（可选）</label>
+              <input id="effective_date" type="date">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="progressPanel" class="progress-panel" hidden>
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+        <div id="progressLog" class="progress-log"></div>
+      </div>
+    </section>
+
+    <section class="card docs-card">
+      <h2 class="section-title">资料列表</h2>
+      <div class="toolbar">
+        <div class="field">
+          <label for="filterType">按类型筛选</label>
+          <select id="filterType">
+            <option value="">全部类型</option>
+            <option value="faq">faq</option>
+            <option value="policy">policy</option>
+            <option value="risk">risk</option>
+            <option value="fund">fund</option>
+            <option value="other">other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filterStatus">按状态筛选</label>
+          <select id="filterStatus">
+            <option value="">全部状态</option>
+            <option value="effective">effective 上线</option>
+            <option value="expired">expired 下线</option>
+          </select>
+        </div>
+        <button id="refreshBtn" class="btn btn-outline" type="button">刷新</button>
+      </div>
+      <div id="docsMessage" class="message-box" hidden></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>资料标题</th>
+              <th>类型</th>
+              <th>发布机构</th>
+              <th>生效日期</th>
+              <th>状态</th>
+              <th>切片数</th>
+              <th>导入状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="docsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="import.js"></script>
+</body>
+</html>
