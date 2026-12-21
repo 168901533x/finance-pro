@@ -16,7 +16,8 @@ OPENAI_API_BASE = (
 )
 LLM_MODEL = "qwen-plus"
 LLM_FAST_MODEL = "qwen-flash"
-RERANK_MODEL = "gte-rerank"
+# gte-rerank 在当前百炼账号下返回 403 AccessDenied，改用同系列可用的 gte-rerank-v2
+RERANK_MODEL = "qwen3.7-text-rerank"
 LLM_TEMPERATURE = 0.1
 LLM_TIMEOUT_SEC = 30
 
