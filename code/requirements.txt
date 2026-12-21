@@ -1,0 +1,36 @@
+# Finance-pro 核心依赖（Python 3.11，conda 环境 py311）
+# 编排
+langgraph
+langchain-text-splitters
+
+# 数据层
+pymilvus
+pymongo
+minio
+pymysql
+
+# 认证
+PyJWT
+cryptography
+
+# 文档解析
+python-docx
+
+# 配置
+python-dotenv
+
+# 服务
+fastapi
+uvicorn
+python-multipart
+
+# 模型
+openai
+dashscope
+FlagEmbedding
+torch
+
+# 网络与数据处理
+httpx
+requests
+pandas
