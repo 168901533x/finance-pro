@@ -1,10 +1,25 @@
-/* 知识库管理页（仅管理员）：上传导入（SSE 实时进度）、资料列表筛选、上下线切换 */
+/* 知识库管理页（仅管理员）：KPI 概览、上传导入（SSE 实时进度）、资料列表筛选与上下线切换 */
 (function () {
   'use strict';
 
   var KB = window.FinanceKB;
   var Auth = KB.Auth;
   var el = KB.el;
+
+  var DOC_TYPE_LABELS = {
+    policy: '政策法规',
+    fund: '基金产品',
+    risk: '风险揭示',
+    faq: '常见问答',
+    other: '其他资料'
+  };
+
+  var IMPORT_STATUS_LABELS = {
+    done: '已完成',
+    processing: '处理中',
+    failed: '失败',
+    queued: '排队中'
+  };
 
   var dropzone = document.getElementById('dropzone');
   var fileInput = document.getElementById('fileInput');
@@ -18,6 +33,11 @@
   var docsMessage = document.getElementById('docsMessage');
   var filterType = document.getElementById('filterType');
   var filterStatus = document.getElementById('filterStatus');
+
+  var statTotal = document.getElementById('statTotal');
+  var statEffective = document.getElementById('statEffective');
+  var statExpired = document.getElementById('statExpired');
+  var statChunks = document.getElementById('statChunks');
 
   var selectedFile = null;
   var DEFAULT_HINT = '支持 .pdf / .docx / .md / .txt，单个不超过 50MB';
@@ -37,7 +57,10 @@
 
   function pickFile(file) {
     selectedFile = file || null;
-    fileNameEl.textContent = selectedFile ? selectedFile.name + '（' + formatSize(selectedFile.size) + '）' : DEFAULT_HINT;
+    dropzone.classList.toggle('has-file', !!selectedFile);
+    fileNameEl.textContent = selectedFile
+      ? '已选择：' + selectedFile.name + '（' + formatSize(selectedFile.size) + '）'
+      : DEFAULT_HINT;
     uploadMessage.hidden = true;
   }
 
@@ -47,11 +70,36 @@
     progressLog.scrollTop = progressLog.scrollHeight;
   }
 
+  /* ---------- KPI 全库统计（不受下方筛选条件影响） ---------- */
+
+  function updateKpiFromItems(items) {
+    var effective = 0;
+    var expired = 0;
+    var chunks = 0;
+    items.forEach(function (doc) {
+      if (doc.status === 'expired') { expired += 1; } else { effective += 1; }
+      chunks += Number(doc.chunk_count || 0);
+    });
+    statTotal.textContent = String(items.length);
+    statEffective.textContent = String(effective);
+    statExpired.textContent = String(expired);
+    statChunks.textContent = String(chunks);
+  }
+
+  async function loadStats() {
+    try {
+      var res = await Auth.fetch('/api/documents');
+      if (!res.ok) { return; }
+      var data = await res.json();
+      updateKpiFromItems(data.items || []);
+    } catch (err) { /* ignore */ }
+  }
+
   /* ---------- 上传与导入进度 ---------- */
 
   async function upload() {
     if (!selectedFile) {
-      setMessage(uploadMessage, '请先选择文件', true);
+      setMessage(uploadMessage, '请先选择需要导入的文件', true);
       return;
     }
     var form = new FormData();
@@ -92,6 +140,7 @@
           log(data.message || '导入完成');
           setMessage(uploadMessage, data.message || '导入完成', false);
           loadDocuments();
+          loadStats();
         },
         error: function (data) {
           log('导入失败：' + (data.detail || data.message || ''));
@@ -131,7 +180,7 @@
         button.disabled = false;
         return;
       }
-      await loadDocuments();
+      await Promise.all([loadDocuments(), loadStats()]);
     } catch (err) {
       setMessage(docsMessage, '网络异常，状态未更新', true);
       button.disabled = false;
@@ -147,22 +196,39 @@
     items.forEach(function (doc) {
       var expired = doc.status === 'expired';
       var row = el('tr');
-      row.appendChild(el('td', '', doc.file_title || doc.doc_id || ''));
-      row.appendChild(el('td', 'nowrap', doc.doc_type || ''));
+
+      row.appendChild(el('td', 'doc-title-cell', doc.file_title || doc.doc_id || ''));
+
+      var dtype = (doc.doc_type || 'other').toLowerCase();
+      var tagClass = DOC_TYPE_LABELS[dtype] ? dtype : 'other';
+      var typeCell = el('td', 'nowrap');
+      typeCell.appendChild(el('span', 'doc-tag ' + tagClass, DOC_TYPE_LABELS[tagClass]));
+      row.appendChild(typeCell);
+
       row.appendChild(el('td', '', doc.source_org || '—'));
       row.appendChild(el('td', 'nowrap', doc.effective_date || '—'));
+
       var statusCell = el('td', 'nowrap');
-      statusCell.appendChild(el('span', 'status-dot' + (expired ? ' expired' : '')));
-      statusCell.appendChild(document.createTextNode(expired ? '已下线（expired）' : '已上线（effective）'));
+      var pill = el('span', 'status-pill' + (expired ? ' expired' : ''));
+      pill.appendChild(el('span', 'status-dot' + (expired ? ' expired' : '')));
+      pill.appendChild(document.createTextNode(expired ? '已下线' : '生效中'));
+      statusCell.appendChild(pill);
       row.appendChild(statusCell);
+
       row.appendChild(el('td', 'nowrap', String(doc.chunk_count === undefined ? 0 : doc.chunk_count)));
-      row.appendChild(el('td', 'nowrap', doc.import_status || '—'));
+
+      var importCell = el('td', 'nowrap');
+      var rawImport = doc.import_status || '—';
+      importCell.appendChild(el('span', 'import-pill', IMPORT_STATUS_LABELS[rawImport] || rawImport));
+      row.appendChild(importCell);
+
       var actionCell = el('td', 'nowrap');
-      var button = el('button', 'btn btn-sm ' + (expired ? 'btn-outline' : 'btn-danger'), expired ? '上线' : '下线');
+      var button = el('button', 'btn btn-sm ' + (expired ? 'btn-outline' : 'btn-danger'), expired ? '恢复上线' : '下线');
       button.type = 'button';
       button.addEventListener('click', function () { toggleStatus(doc, button); });
       actionCell.appendChild(button);
       row.appendChild(actionCell);
+
       docsBody.appendChild(row);
     });
   }
@@ -181,8 +247,10 @@
         return;
       }
       var data = await res.json();
+      var items = data.items || [];
       docsMessage.hidden = true;
-      renderDocuments(data.items || []);
+      renderDocuments(items);
+      if (!query) { updateKpiFromItems(items); }
     } catch (err) {
       docsBody.textContent = '';
       docsBody.appendChild(emptyRow('网络异常，无法加载资料列表'));
@@ -206,15 +274,19 @@
   uploadBtn.addEventListener('click', upload);
   filterType.addEventListener('change', loadDocuments);
   filterStatus.addEventListener('change', loadDocuments);
-  document.getElementById('refreshBtn').addEventListener('click', loadDocuments);
+  document.getElementById('refreshBtn').addEventListener('click', function () {
+    loadDocuments();
+    if (filterType.value || filterStatus.value) { loadStats(); }
+  });
 
   Auth.guard().then(function (me) {
     if (!me) { return; }
     if (me.role !== 'admin') {
       document.body.textContent = '';
-      var box = el('div', 'message-box error', '需要管理员权限，正在返回问答页…');
-      box.style.margin = '40px auto';
+      var box = el('div', 'card message-box error', '需要管理员权限，正在返回问答页…');
+      box.style.margin = '60px auto';
       box.style.maxWidth = '420px';
+      box.style.textAlign = 'center';
       document.body.appendChild(box);
       setTimeout(function () { location.replace('chat.html'); }, 1200);
       return;

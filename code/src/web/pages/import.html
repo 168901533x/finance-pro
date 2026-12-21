@@ -8,35 +8,123 @@
 </head>
 <body class="manage-page">
   <header class="topbar">
-    <div class="brand">金融知识库 · 知识库管理</div>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </span>
+      <span>金融知识库</span>
+      <span class="brand-sub">知识库管理后台</span>
+    </div>
     <div class="topbar-right">
-      <a class="nav-link" href="chat.html">智能问答</a>
+      <a class="nav-link" href="chat.html">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>智能问答</span>
+      </a>
       <span class="user-chip">
+        <span id="userAvatar" class="user-avatar" aria-hidden="true">A</span>
         <span id="username"></span>
         <span id="roleBadge" class="badge"></span>
       </span>
-      <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button">退出登录</button>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button">退出</button>
     </div>
   </header>
 
   <main class="manage-main">
+    <section class="kpi-grid" aria-label="知识库概览">
+      <div class="card kpi-card">
+        <span class="kpi-icon blue" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+        </span>
+        <div class="kpi-meta">
+          <div class="kpi-label">入库文档总数</div>
+          <div id="statTotal" class="kpi-value">—</div>
+        </div>
+      </div>
+
+      <div class="card kpi-card">
+        <span class="kpi-icon green" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+        </span>
+        <div class="kpi-meta">
+          <div class="kpi-label">生效中资料</div>
+          <div id="statEffective" class="kpi-value">—</div>
+        </div>
+      </div>
+
+      <div class="card kpi-card">
+        <span class="kpi-icon red" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+          </svg>
+        </span>
+        <div class="kpi-meta">
+          <div class="kpi-label">已下线 / 失效</div>
+          <div id="statExpired" class="kpi-value">—</div>
+        </div>
+      </div>
+
+      <div class="card kpi-card">
+        <span class="kpi-icon gold" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+            <polyline points="2 17 12 22 22 17"/>
+            <polyline points="2 12 12 17 22 12"/>
+          </svg>
+        </span>
+        <div class="kpi-meta">
+          <div class="kpi-label">向量切片总数</div>
+          <div id="statChunks" class="kpi-value">—</div>
+        </div>
+      </div>
+    </section>
+
     <section class="card upload-card">
-      <h2 class="section-title">导入资料</h2>
+      <div class="section-head">
+        <h2 class="section-title">导入新资料</h2>
+        <span class="section-hint">右侧元数据留空时，将由 AI 自动识别类型、发布机构与生效状态</span>
+      </div>
+
       <div class="upload-grid">
         <div>
           <div id="dropzone" class="dropzone">
-            <div>拖拽文件到此处，或点击选择文件</div>
+            <span class="drop-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </span>
+            <div class="drop-title">拖拽文件到此处，或点击选择</div>
             <div class="file-name" id="fileName">支持 .pdf / .docx / .md / .txt，单个不超过 50MB</div>
+            <div class="format-chips" aria-hidden="true">
+              <span class="format-chip">PDF</span>
+              <span class="format-chip">DOCX</span>
+              <span class="format-chip">MD</span>
+              <span class="format-chip">TXT</span>
+              <span class="format-chip">≤ 50MB</span>
+            </div>
           </div>
           <input id="fileInput" type="file" accept=".pdf,.docx,.md,.txt" hidden>
-          <button id="uploadBtn" class="btn btn-primary btn-block" type="button" style="margin-top: 12px;">上传并导入</button>
+          <button id="uploadBtn" class="btn btn-primary btn-block" type="button" style="margin-top: 14px;">上传并开始智能入库</button>
           <div id="uploadMessage" class="message-box" hidden></div>
         </div>
 
         <div>
           <div class="meta-grid">
             <div class="field">
-              <label for="doc_type">资料类型（可选，默认自动识别）</label>
+              <label for="doc_type">资料类型（可选）</label>
               <select id="doc_type">
                 <option value="">自动识别</option>
                 <option value="faq">faq 常见问答</option>
@@ -47,7 +135,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="status">状态（可选，默认自动识别）</label>
+              <label for="status">版本状态（可选）</label>
               <select id="status">
                 <option value="">自动识别</option>
                 <option value="effective">effective 上线</option>
@@ -77,29 +165,40 @@
     </section>
 
     <section class="card docs-card">
-      <h2 class="section-title">资料列表</h2>
+      <div class="section-head">
+        <h2 class="section-title">已入库资料台账</h2>
+        <span class="section-hint">下线操作实时生效，失效版本自动从在线检索屏蔽</span>
+      </div>
+
       <div class="toolbar">
         <div class="field">
           <label for="filterType">按类型筛选</label>
           <select id="filterType">
             <option value="">全部类型</option>
-            <option value="faq">faq</option>
-            <option value="policy">policy</option>
-            <option value="risk">risk</option>
-            <option value="fund">fund</option>
-            <option value="other">other</option>
+            <option value="faq">faq 常见问答</option>
+            <option value="policy">policy 政策法规</option>
+            <option value="risk">risk 风险揭示</option>
+            <option value="fund">fund 基金产品</option>
+            <option value="other">other 其他</option>
           </select>
         </div>
         <div class="field">
           <label for="filterStatus">按状态筛选</label>
           <select id="filterStatus">
             <option value="">全部状态</option>
-            <option value="effective">effective 上线</option>
-            <option value="expired">expired 下线</option>
+            <option value="effective">effective 生效中</option>
+            <option value="expired">expired 已下线</option>
           </select>
         </div>
-        <button id="refreshBtn" class="btn btn-outline" type="button">刷新</button>
+        <button id="refreshBtn" class="btn btn-outline" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          <span>刷新列表</span>
+        </button>
       </div>
+
       <div id="docsMessage" class="message-box" hidden></div>
       <div class="table-wrap">
         <table>

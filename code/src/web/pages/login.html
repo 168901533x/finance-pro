@@ -7,52 +7,172 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="login-page">
-  <main class="card login-card">
-    <h1 class="login-title">金融知识库</h1>
-    <p class="login-subtitle">基金 · 政策 · 风险揭示 智能问答</p>
+  <div class="login-shell">
+    <section class="login-showcase" aria-hidden="true">
+      <div class="showcase-pill">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+        <span>机构级合规 RAG 知识库</span>
+      </div>
+      <h1 class="showcase-title">有据可查的<br>金融智能问答中枢</h1>
+      <p class="showcase-desc">聚焦基金产品概要、监管政策法规与风险揭示书，通过双向量混合检索与时效过滤，让每一条结论都精准溯源。</p>
 
-    <div id="authPanel">
-      <div class="tabs" role="tablist">
-        <button id="tabLogin" class="tab active" type="button" role="tab">登录</button>
-        <button id="tabRegister" class="tab" type="button" role="tab">注册</button>
+      <div class="feature-stack">
+        <div class="feature-glass">
+          <span class="feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+          </span>
+          <div>
+            <strong>条款级精准溯源</strong>
+            <span>每条回答自动附带编号引用、章节路径与原文摘要</span>
+          </div>
+        </div>
+
+        <div class="feature-glass">
+          <span class="feature-icon green">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </span>
+          <div>
+            <strong>政策时效实时过滤</strong>
+            <span>自动屏蔽已失效旧规，管理端一键下线即时生效</span>
+          </div>
+        </div>
+
+        <div class="feature-glass">
+          <span class="feature-icon gold">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+          </span>
+          <div>
+            <strong>严守合规安全护栏</strong>
+            <span>规则拦截投资建议，无依据问题主动拒答不编造</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <main class="card login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </span>
+        <h2 class="login-title">金融知识库</h2>
+        <p class="login-subtitle">基金 · 政策 · 风险揭示 智能问答</p>
       </div>
 
-      <form id="loginForm" autocomplete="on">
-        <div class="field">
-          <label for="loginUsername">用户名</label>
-          <input id="loginUsername" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required>
+      <div id="authPanel">
+        <div class="tabs" role="tablist">
+          <button id="tabLogin" class="tab active" type="button" role="tab">登录</button>
+          <button id="tabRegister" class="tab" type="button" role="tab">注册</button>
         </div>
-        <div class="field">
-          <label for="loginPassword">密码</label>
-          <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
-        </div>
-        <button id="loginSubmit" class="btn btn-primary btn-block" type="submit">登录</button>
-      </form>
 
-      <form id="registerForm" autocomplete="on" hidden>
-        <div class="field">
-          <label for="registerUsername">用户名</label>
-          <input id="registerUsername" name="username" type="text" autocomplete="username" placeholder="请设置用户名" required>
-        </div>
-        <div class="field">
-          <label for="registerPassword">密码（至少 6 位）</label>
-          <input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="6" placeholder="请设置密码" required>
-        </div>
-        <button id="registerSubmit" class="btn btn-primary btn-block" type="submit">注册并登录</button>
-      </form>
+        <form id="loginForm" autocomplete="on">
+          <div class="field">
+            <label for="loginUsername">用户名</label>
+            <input id="loginUsername" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required>
+          </div>
+          <div class="field">
+            <label for="loginPassword">密码</label>
+            <div class="input-wrap">
+              <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+              <button class="pw-toggle" type="button" data-target="loginPassword" aria-label="显示密码" title="显示/隐藏密码">
+                <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <button id="loginSubmit" class="btn btn-primary btn-block" type="submit">登录进入</button>
+        </form>
 
-      <div id="authMessage" class="message-box error" hidden></div>
-      <p class="login-foot">注册账号默认为普通用户，仅可使用问答功能</p>
-    </div>
+        <form id="registerForm" autocomplete="on" hidden>
+          <div class="field">
+            <label for="registerUsername">用户名</label>
+            <input id="registerUsername" name="username" type="text" autocomplete="username" placeholder="请设置用户名" required>
+          </div>
+          <div class="field">
+            <label for="registerPassword">密码（至少 6 位）</label>
+            <div class="input-wrap">
+              <input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="6" placeholder="请设置至少 6 位密码" required>
+              <button class="pw-toggle" type="button" data-target="registerPassword" aria-label="显示密码" title="显示/隐藏密码">
+                <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <button id="registerSubmit" class="btn btn-primary btn-block" type="submit">注册并登录</button>
+        </form>
 
-    <div id="entryPanel" hidden>
-      <p class="login-subtitle">登录成功，请选择要进入的功能</p>
-      <div class="entry-choice">
-        <button id="enterChat" class="btn btn-primary" type="button">进入智能问答</button>
-        <button id="enterImport" class="btn btn-outline" type="button">知识库管理（管理员）</button>
+        <div id="authMessage" class="message-box error" hidden></div>
+        <p class="login-foot">新注册账号默认为普通用户，仅可使用智能问答功能</p>
       </div>
-    </div>
-  </main>
+
+      <div id="entryPanel" hidden>
+        <p class="login-subtitle">验证成功，请选择要进入的工作台</p>
+        <div class="entry-choice">
+          <button id="enterChat" class="portal-card" type="button">
+            <span class="feature-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </span>
+            <span class="portal-text">
+              <strong>智能问答工作台</strong>
+              <span>检索金融法规、产品费率与风险揭示</span>
+            </span>
+            <svg class="portal-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+
+          <button id="enterImport" class="portal-card portal-admin" type="button">
+            <span class="feature-icon gold">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              </svg>
+            </span>
+            <span class="portal-text">
+              <strong>知识库管理后台</strong>
+              <span>文档上传入库、AI 自动分类与上下线管控</span>
+            </span>
+            <svg class="portal-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
 
   <script src="common.js"></script>
   <script src="login.js"></script>

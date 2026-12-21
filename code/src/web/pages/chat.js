@@ -1,4 +1,4 @@
-/* 问答页：会话管理 + fetch/ReadableStream 解析 SSE，实时渲染进度、流式答案、引用与告警 */
+/* 问答页：会话管理 + fetch/ReadableStream 解析 SSE + 引用跳转高亮 + 快捷提问 */
 (function () {
   'use strict';
 
@@ -19,18 +19,19 @@
     n10_persist_log: 100
   };
   var NODE_LABELS = {
-    n1_query_rewrite: '理解问题',
-    n2_intent_classify: '识别意图',
+    n1_query_rewrite: '理解上下文',
+    n2_intent_classify: '识别合规意图',
     n2b_chitchat: '回复中',
-    n4_hybrid_search: '检索知识库',
-    n5_rerank_cutoff: '重排序',
-    n6_confidence_gate: '判断依据',
-    n7_build_prompt: '整理资料',
-    n8_generate_answer: '生成回答',
-    n9_post_check: '核对引用',
-    n10_persist_log: '保存记录'
+    n4_hybrid_search: '混合向量检索',
+    n5_rerank_cutoff: '精排重排序',
+    n6_confidence_gate: '核验依据置信度',
+    n7_build_prompt: '整理权威资料',
+    n8_generate_answer: '生成带引用回答',
+    n9_post_check: '核对引用与合规',
+    n10_persist_log: '归档会话记录'
   };
 
+  var scrollEl = document.getElementById('chatScroll') || document.getElementById('messages');
   var messagesEl = document.getElementById('messages');
   var emptyHint = document.getElementById('emptyHint');
   var sessionListEl = document.getElementById('sessionList');
@@ -42,7 +43,39 @@
   var currentId = null;
   var busy = false;
 
-  /* ---------- 会话列表（按用户隔离，存在 localStorage） ---------- */
+  /* ---------- 轻量纯 DOM SVG 图标 ---------- */
+
+  function createAiAvatar() {
+    var wrap = el('div', 'ai-avatar');
+    wrap.setAttribute('aria-hidden', 'true');
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.1');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    var p1 = document.createElementNS(ns, 'path');
+    p1.setAttribute('d', 'M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z');
+    var p2 = document.createElementNS(ns, 'path');
+    p2.setAttribute('d', 'M9 12l2 2 4-4');
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    wrap.appendChild(svg);
+    return wrap;
+  }
+
+  /* ---------- 输入框自动增高 ---------- */
+
+  function autoResizeInput() {
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 150) + 'px';
+  }
+
+  /* ---------- 会话列表（按用户隔离，存 localStorage） ---------- */
 
   function storageKey() { return 'sessions_' + Auth.userId(); }
 
@@ -70,16 +103,17 @@
   function renderSessionList() {
     sessionListEl.textContent = '';
     sessions.forEach(function (session) {
-      var title = session.title || '新会话';
-      var item = el('li', 'session-item' + (session.id === currentId ? ' active' : ''), title);
+      var title = session.title || '新对话';
+      var item = el('li', 'session-item' + (session.id === currentId ? ' active' : ''));
       item.title = title;
+      item.appendChild(el('span', 'session-item-text', title));
       item.addEventListener('click', function () { selectSession(session.id); });
       sessionListEl.appendChild(item);
     });
   }
 
   function createSession() {
-    var session = { id: newSessionId(), title: '新会话', updatedAt: Date.now() };
+    var session = { id: newSessionId(), title: '新对话', updatedAt: Date.now() };
     sessions.unshift(session);
     saveSessions();
     currentId = session.id;
@@ -92,7 +126,7 @@
   /* ---------- 消息渲染 ---------- */
 
   function scrollToBottom() {
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    scrollEl.scrollTop = scrollEl.scrollHeight;
   }
 
   function updateEmptyHint() {
@@ -109,6 +143,7 @@
 
   function appendSystem(text) {
     var row = el('div', 'message assistant');
+    row.appendChild(createAiAvatar());
     row.appendChild(el('div', 'bubble system', text));
     messagesEl.appendChild(row);
     updateEmptyHint();
@@ -117,20 +152,26 @@
 
   function createAssistantBubble() {
     var row = el('div', 'message assistant');
+    row.appendChild(createAiAvatar());
+
     var bubble = el('div', 'bubble');
     var progress = el('div', 'progress');
+    var dot = el('span', 'progress-dot');
+    var progressText = el('span', 'progress-text', '正在思考…');
     var bar = el('div', 'progress-bar');
     var fill = el('div', 'progress-fill');
-    var progressText = el('div', 'progress-text', '正在提交…');
     bar.appendChild(fill);
-    progress.appendChild(bar);
+    progress.appendChild(dot);
     progress.appendChild(progressText);
+    progress.appendChild(bar);
+
     var answer = el('div', 'answer');
     var warnings = el('div', 'warnings');
     var citations = el('div', 'citations');
     var meta = el('div', 'meta');
     warnings.hidden = true;
     citations.hidden = true;
+
     bubble.appendChild(progress);
     bubble.appendChild(answer);
     bubble.appendChild(warnings);
@@ -142,8 +183,9 @@
 
     return {
       setProgress: function (node, message) {
-        fill.style.width = (NODE_PROGRESS[node] || 0) + '%';
-        progressText.textContent = (NODE_LABELS[node] || node) + ' · ' + message;
+        fill.style.width = (NODE_PROGRESS[node] || 15) + '%';
+        var label = NODE_LABELS[node] || node;
+        progressText.textContent = message ? (label + ' · ' + message) : label;
       },
       setAnswer: function (text) {
         KB.renderAnswer(answer, text);
@@ -158,12 +200,14 @@
         KB.renderAnswer(answer, data.answer || '');
         if (data.is_refused) { bubble.classList.add('refused'); }
         if (data.check_warnings && data.check_warnings.length) {
-          warnings.textContent = '后校验告警：' + data.check_warnings.join('；');
+          warnings.textContent = '数字一致性校验提示：' + data.check_warnings.join('；');
           warnings.hidden = false;
         }
         var parts = [];
-        if (typeof data.latency_ms === 'number') { parts.push('耗时 ' + data.latency_ms + ' ms'); }
-        if (data.rewritten_query) { parts.push('已理解问题：' + data.rewritten_query); }
+        if (typeof data.latency_ms === 'number') {
+          parts.push('耗时 ' + (data.latency_ms / 1000).toFixed(2) + 's');
+        }
+        if (data.rewritten_query) { parts.push('改写检索：' + data.rewritten_query); }
         meta.textContent = parts.join(' · ');
         scrollToBottom();
       },
@@ -195,12 +239,31 @@
     bubble.setCitations(message.citations || []);
   }
 
+  /* ---------- 点击 [n] 角标自动展开并高亮对应引用卡片 ---------- */
+
+  messagesEl.addEventListener('click', function (event) {
+    var btn = event.target.closest('.cite[data-cite]');
+    if (!btn) { return; }
+    var citeNo = btn.getAttribute('data-cite');
+    var bubble = btn.closest('.bubble');
+    if (!bubble) { return; }
+    var details = bubble.querySelector('details.citations-details');
+    if (details) { details.open = true; }
+    var card = bubble.querySelector('.citation-card[data-cite-card="' + citeNo + '"]');
+    if (!card) { return; }
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    card.classList.remove('highlight');
+    void card.offsetWidth;
+    card.classList.add('highlight');
+    setTimeout(function () { card.classList.remove('highlight'); }, 1800);
+  });
+
   /* ---------- 会话操作 ---------- */
 
   function setBusy(value) {
     busy = value;
     sendBtn.disabled = value;
-    sendBtn.textContent = value ? '生成中…' : '发送';
+    sendBtn.classList.toggle('is-busy', value);
   }
 
   async function selectSession(id) {
@@ -223,6 +286,9 @@
 
   async function clearSession() {
     if (busy || !currentId) { return; }
+    if (messagesEl.children.length > 0 && !window.confirm('确定清空当前会话的历史记录吗？')) {
+      return;
+    }
     var res = await Auth.fetch('/api/chat/history/' + encodeURIComponent(currentId), { method: 'DELETE' });
     if (res.status === 401) { Auth.clear(); location.replace('login.html'); return; }
     if (!res.ok) {
@@ -231,7 +297,7 @@
     }
     var data = await res.json();
     messagesEl.textContent = '';
-    appendSystem('已清空当前会话历史（删除 ' + data.deleted + ' 条）');
+    appendSystem('已清空当前会话历史（共移除 ' + data.deleted + ' 条记录）');
   }
 
   async function send(query) {
@@ -260,8 +326,8 @@
         final: function (data) {
           bubble.setFinal(data);
           if (session) {
-            if (!session.title || session.title === '新会话') {
-              session.title = query.length > 22 ? query.slice(0, 22) + '…' : query;
+            if (!session.title || session.title === '新对话' || session.title === '新会话') {
+              session.title = query.length > 20 ? query.slice(0, 20) + '…' : query;
             }
             session.updatedAt = Date.now();
             sessions.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
@@ -286,14 +352,24 @@
     var query = inputEl.value.trim();
     if (!query || busy) { return; }
     inputEl.value = '';
+    autoResizeInput();
     send(query);
   });
+
+  inputEl.addEventListener('input', autoResizeInput);
 
   inputEl.addEventListener('keydown', function (event) {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       chatForm.requestSubmit();
     }
+  });
+
+  document.querySelectorAll('.prompt-card[data-query]').forEach(function (card) {
+    card.addEventListener('click', function () {
+      var q = card.getAttribute('data-query');
+      if (q && !busy) { send(q); }
+    });
   });
 
   document.getElementById('newSessionBtn').addEventListener('click', function () {

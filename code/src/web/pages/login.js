@@ -1,4 +1,4 @@
-/* 登录 / 注册双 Tab；成功后按角色分流 */
+/* 登录 / 注册双 Tab；密码显隐切换；成功后按角色分流 */
 (function () {
   'use strict';
 
@@ -32,14 +32,26 @@
   tabLogin.addEventListener('click', function () { switchTab('login'); });
   tabRegister.addEventListener('click', function () { switchTab('register'); });
 
+  document.getElementById('enterChat').addEventListener('click', function () { location.replace('chat.html'); });
+  document.getElementById('enterImport').addEventListener('click', function () { location.replace('import.html'); });
+
+  /* 密码明文 / 隐藏切换 */
+  document.querySelectorAll('.pw-toggle[data-target]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var input = document.getElementById(btn.getAttribute('data-target'));
+      if (!input) { return; }
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.classList.toggle('is-visible', show);
+      btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    });
+  });
+
   function route(data) {
     Auth.save(data);
     if (data.role === 'admin') {
-      // 管理员：展示入口选择
       authPanel.hidden = true;
       entryPanel.hidden = false;
-      document.getElementById('enterChat').addEventListener('click', function () { location.replace('chat.html'); });
-      document.getElementById('enterImport').addEventListener('click', function () { location.replace('import.html'); });
     } else {
       location.replace('chat.html');
     }
@@ -88,7 +100,6 @@
     );
   });
 
-  // 直接打开本地文件时无法调用后端接口：提示并禁用提交
   if (location.protocol === 'file:') {
     showMessage(KB.FILE_HINT, true);
     document.getElementById('loginSubmit').disabled = true;
@@ -96,7 +107,6 @@
     return;
   }
 
-  // 已登录时直接进入对应页面
   if (Auth.token()) {
     Auth.guard().then(function (me) {
       if (me) { location.replace(me.role === 'admin' ? 'import.html' : 'chat.html'); }
