@@ -1,7 +1,7 @@
 """
 一键检查 Finance-pro 基础设施连通性与本地环境：
-1. .env 关键配置是否填写（不打印密钥明文）
-2. 虚拟机 Milvus / MongoDB / MinIO 连通性
+1. .env 关键配置是否填写（OPENAI_API_KEY / MINERU_API_TOKEN / ADMIN_INIT_PASSWORD / JWT_SECRET>=32，不打印明文）
+2. 虚拟机 Milvus / MongoDB / MinIO / MySQL 连通性
 3. 本地 GPU 与 bge-m3 权重路径
 """
 import os
@@ -23,10 +23,14 @@ def load_env_file(path: Path) -> None:
         os.environ.setdefault(k.strip(), v.strip())
 
 
-def check_key(name: str) -> None:
+def check_key(name: str, min_len: int = 1) -> None:
     val = os.getenv(name, "").strip()
-    ok = bool(val) and not val.startswith("sk-xxxx")
-    print(f"[{'OK' if ok else 'MISS'}] {name}: {'已配置' if ok else '未填写'}")
+    if not val or val.startswith("sk-xxxx"):
+        print(f"[MISS] {name}: 未填写")
+    elif len(val) < min_len:
+        print(f"[WARN] {name}: 长度不足（当前 {len(val)}，要求 >= {min_len}）")
+    else:
+        print(f"[OK]   {name}: 已配置")
 
 
 def check_milvus() -> None:
@@ -81,6 +85,29 @@ def check_minio() -> None:
         print(f"[FAIL] MinIO ({endpoint}): {e}")
 
 
+def check_mysql() -> None:
+    host = os.getenv("MYSQL_HOST", "").strip()
+    if not host or "192.168.x.x" in host:
+        print(f"[SKIP] MySQL: MYSQL_HOST 未配置 ({host})")
+        return
+    try:
+        import pymysql
+
+        conn = pymysql.connect(
+            host=host,
+            port=int(os.getenv("MYSQL_PORT", "3306")),
+            user=os.getenv("MYSQL_USER", "root"),
+            password=os.getenv("MYSQL_PASSWORD", ""),
+            database=os.getenv("MYSQL_DB", "finance_kb"),
+            connect_timeout=5,
+        )
+        conn.close()
+        print(f"[OK]   MySQL ({host}): 已连通，目标库={os.getenv('MYSQL_DB', 'finance_kb')}")
+    except Exception as e:
+        hint = "（若提示 Unknown database，请先执行 CREATE DATABASE finance_kb;）" if "1049" in str(e) or "Unknown database" in str(e) else ""
+        print(f"[FAIL] MySQL ({host}): {e}{hint}")
+
+
 def check_gpu_and_bge() -> None:
     try:
         import torch
@@ -100,12 +127,15 @@ def main() -> int:
     print(f"=== Finance-pro 基础设施连通性检查 ===")
     print(f"配置文件: {ENV_PATH}")
     load_env_file(ENV_PATH)
-    check_key("DASHSCOPE_API_KEY")
+    check_key("OPENAI_API_KEY")
     check_key("MINERU_API_TOKEN")
+    check_key("ADMIN_INIT_PASSWORD")
+    check_key("JWT_SECRET", min_len=32)
     check_gpu_and_bge()
     check_milvus()
     check_mongo()
     check_minio()
+    check_mysql()
     return 0
 
 
