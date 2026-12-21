@@ -1,7 +1,0 @@
-﻿# py311 环境已有: torch/FlagEmbedding/pymilvus/dashscope/openai/fastapi/langchain
-# 还缺:
-pymupdf
-python-dotenv
-streamlit
-pandas
-openpyxl

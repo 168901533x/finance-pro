@@ -177,9 +177,9 @@
 
 | 节点 | 输入 | 处理 | 输出 |
 |---|---|---|---|
-| ① 入口校验 | 文件、doc_type、元数据表单 | 校验格式(pdf/docx/md/txt)、大小 ≤ 50MB;计算文件 MD5;原文件上传 MinIO;登记 `documents` | file_path、file_md5、doc_type |
-| ② 解析转 MD | 文件 | PDF 走 MinerU;DOCX 转 MD;MD、TXT 直读 | md_content |
-| ③ 清洗 | md_content | 去页眉页脚、页码、多余空行;全角半角统一;保留标题层级 | clean_md |
+| ① 入口校验 | 文件(无须人工预分类) | 校验格式(pdf/docx/md/txt)、大小 ≤ 50MB;计算文件 MD5;原文件上传 MinIO;登记 `documents` | file_path、file_md5 |
+| ② 解析转 MD | 文件 | PDF 走 MinerU;DOCX 经 python-docx 转 MD;MD、TXT 直读 | md_content |
+| ③ 清洗与自动分类 | md_content | 去页眉页脚、页码、多余空行;再由 `qwen-flash` 读文档前 1500 字自动判定 `doc_type`(faq/policy/risk/fund/other)并抽取 `effective_date`、`status`、`source_org` | clean_md、自动抽取元数据 |
 | ④ 差异化切分 | clean_md、doc_type | 见 6.2 | chunks |
 | ⑤ 元数据与实体 | chunks | 注入元数据;LLM 提取文档级主题实体;写实体集合 | chunks + entities |
 | ⑥ 向量化 | chunks | bge-m3 批量生成稠密和稀疏向量;嵌入文本带上下文前缀 | chunks + 向量 |
@@ -210,12 +210,12 @@
 
 | 字段 | 示例 | 来源 |
 |---|---|---|
-| doc_type | faq / policy / risk / fund / annual_report / other | 上传时选择 |
+| doc_type | faq / policy / risk / fund / other | n3 自动判定(`qwen-flash`) |
 | file_title | 个人养老金实施办法 | 文件名 |
-| source_org | 人社部 / 证监会 / 某基金公司 | 登记表 |
-| publish_date | 2022-11-04 | 登记表 |
-| effective_date | 2022-11-04 | 登记表 |
-| status | effective / expired | 登记表,可在资料管理中修改 |
+| source_org | 人社部 / 证监会 / 某基金公司 | n3 自动抽取(`qwen-flash`) |
+| publish_date | 2022-11-04 | n3 自动抽取(`qwen-flash`) |
+| effective_date | 2022-11-04 | n3 自动抽取(`qwen-flash`) |
+| status | effective / expired | n3 自动抽取,可在资料管理中修改 |
 | section_path | 第三章 > 第十二条 | 切分时生成 |
 | part | 1、2、3 | 长切序号 |
 | entity_names | ["个人养老金"] | 实体提取 |
@@ -473,11 +473,10 @@
 
 ## 16. 数据需求
 
-- 约 50 份公开资料
-- 建议配比:FAQ 15、政策 20、风险揭示 10、基金产品说明 5(基金资料先按文本处理)
-- 每份资料登记:文件名、doc_type、来源 URL、发布机构、发布日期、生效日期、状态
-- 有意放入 1 到 2 组"新旧版本"政策,用于验证时效过滤
-- 仅使用公开可获取的资料
+- 共 15 份公开金融资料（5 份官网真实 PDF + 5 份 DOCX + 5 份 TXT），**全部扁平混放在 `资料/raw/`，不做目录分类、不给模型便捷前缀**
+- 由导入链路的 `qwen-flash` 自动判定 `doc_type` 并抽取 `effective_date`、`status`、`source_org`
+- 有意混入 1 份已失效旧版政策（2022 个人养老金 36 城试点通知），验证自动识别与 R4 时效过滤
+- `资料/资料登记表.csv` 仅作评测真值对照表，用于统计**文档自动分类准确率**
 
 ## 17. 里程碑
 
@@ -485,7 +484,7 @@
 |---|---|---|
 | 1 需求和 PRD | 本文档、全景图 | 第 1 天上午 |
 | 2 概要设计 | 架构图、模块设计、接口细化 | 第 1 天上午 |
-| 3 资料收集 | 约 50 份资料 + 登记表 | 第 1 天中午 |
+| 3 资料收集 | 15 份扁平混放资料（5 真实 PDF + 5 DOCX + 5 TXT）+ 真值对照表 | 第 1 天中午 |
 | 4 导入链路 | 资料全部入库 | 第 1 天下午 |
 | 5 问答链路 | 全链路走通 | 第 2 天上午 |
 | 6 评测 | 评测集、消融对比表 | 第 2 天下午 |

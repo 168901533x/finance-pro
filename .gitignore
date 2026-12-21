@@ -1,5 +1,11 @@
 ﻿.env
+code/.env
 data_index/
 __pycache__/
-04-资料/processed/
 *.pyc
+00-项目管理/
+思路与面试/
+资料/processed/
+.idea/
+.vscode/
+
