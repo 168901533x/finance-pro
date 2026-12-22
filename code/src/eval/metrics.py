@@ -145,7 +145,7 @@ def judge_key_points(question: str, answer: str, key_points: list[str]) -> dict:
         )
     except Exception as exc:
         logger.warning("要点覆盖判分失败: %s", exc)
-        return {"covered": 0, "total": total, "score": 0.0, "reason": str(exc)[:_REASON_MAX_LEN], "judge_failed": True}
+        return {"covered": 0, "total": total, "score": None, "reason": str(exc)[:_REASON_MAX_LEN], "judge_failed": True}
 
     covered = sum(1 for item in data["results"] if _as_bool(item))
     reason = str(data.get("reason") or "").strip()[:_REASON_MAX_LEN]
@@ -235,7 +235,7 @@ def judge_citations(answer: str, citations: list[dict]) -> dict:
             )
         except Exception as exc:
             logger.warning("引用核验判分失败: %s", exc)
-            return {"valid": 0, "total": total, "score": 0.0, "reason": str(exc)[:_REASON_MAX_LEN], "judge_failed": True}
+            return {"valid": 0, "total": total, "score": None, "reason": str(exc)[:_REASON_MAX_LEN], "judge_failed": True}
 
         by_id = {int(item["id"]): item for item in data["results"]}
         for i, (statement, _numbers) in enumerate(legal):

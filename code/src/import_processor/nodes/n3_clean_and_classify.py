@@ -1,6 +1,7 @@
 """n3 清洗与自动分类：去页码噪音、统一换行、压缩空行；由 qwen-flash 判定 doc_type 并抽取元数据。"""
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import re
 from typing import Any, Optional
@@ -44,12 +45,17 @@ def clean_markdown(text: str) -> str:
 
 
 def _normalize_date(value: Any) -> str:
-    """校验并规范化日期为 YYYY-MM-DD；非法或为空返回空串。"""
+    """校验并规范化真实日历日期为 YYYY-MM-DD；非法或为空返回空串。"""
     match = _DATE_RE.match(str(value or "").strip().replace("/", "-"))
     if not match:
         return ""
     year, month, day = match.groups()
-    return f"{year}-{int(month):02d}-{int(day):02d}"
+    candidate = f"{year}-{int(month):02d}-{int(day):02d}"
+    try:
+        datetime.strptime(candidate, "%Y-%m-%d")
+    except ValueError:
+        return ""
+    return candidate
 
 
 def _parse_classify(raw: str) -> dict[str, str]:
