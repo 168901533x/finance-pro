@@ -1,4 +1,4 @@
-"""重排序：DashScope gte-rerank 打分 + 断崖截断。
+"""重排序：DashScope qwen3.7-text-rerank 打分 + 断崖截断。
 
 rerank 负责调用 API 并返回降序分数；cliff_cutoff 是纯函数，负责按分差截断（PRD 7.4）。
 """
@@ -15,7 +15,7 @@ logger = get_logger(__name__)
 
 
 def rerank(query: str, documents: list[str]) -> list[dict[str, Any]]:
-    """对候选片段做 gte-rerank 精排。
+    """对候选片段做重排精排（模型由 model_config.RERANK_MODEL 指定）。
 
     :return: 按 score 降序的 [{"index": 原始下标, "score": 相关性分数(0~1)}]；documents 为空返回 []
     :raises ModelError: 调用失败（由上层节点降级为按 RRF 顺序取前 5）
@@ -43,13 +43,13 @@ def rerank(query: str, documents: list[str]) -> list[dict[str, Any]]:
         status_code = getattr(response, "status_code", None)
         if status_code != 200:
             raise ModelError(
-                f"gte-rerank 调用失败: status_code={status_code}, "
+                f"{model_config.RERANK_MODEL} 调用失败: status_code={status_code}, "
                 f"message={getattr(response, 'message', '')}, code={getattr(response, 'code', '')}"
             )
         output = response.output
         results = output.get("results") if isinstance(output, dict) else getattr(output, "results", None)
         if not results:
-            raise ModelError("gte-rerank 返回结果为空")
+            raise ModelError(f"{model_config.RERANK_MODEL} 返回结果为空")
         scored = [
             {"index": int(item["index"]), "score": float(item["relevance_score"])}
             for item in results
@@ -57,7 +57,7 @@ def rerank(query: str, documents: list[str]) -> list[dict[str, Any]]:
     except ModelError:
         raise
     except Exception as exc:
-        raise ModelError(f"gte-rerank 调用失败: {exc}") from exc
+        raise ModelError(f"{model_config.RERANK_MODEL} 调用失败: {exc}") from exc
 
     scored.sort(key=lambda x: x["score"], reverse=True)
     logger.info("%s 打分完成: %s 条, top1=%.4f", model_config.RERANK_MODEL, len(scored), scored[0]["score"])

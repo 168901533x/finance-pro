@@ -1,4 +1,4 @@
-"""RAGAS 评测 CLI（补充工单 #7）：用 RAGAS 标准指标评估 E4 完整版问答链路。
+"""RAGAS 评测 CLI：用 RAGAS 五维标准指标评估 E4 完整版问答链路。
 
 用法（在仓库根目录执行，无需设置 PYTHONPATH）：
     python code/scripts/run_ragas.py --limit 3     # 冒烟小测（只跑前 3 题）
