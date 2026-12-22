@@ -1,4 +1,4 @@
-"""模型配置：Qwen（DashScope 兼容接口）/ gte-rerank / 本地 bge-m3 / MinerU。
+"""模型配置：Qwen（DashScope 兼容接口）/ qwen3.7-text-rerank / 本地 bge-m3 / MinerU。
 
 密钥只从 .env 读取；地址与模型名在代码内给出默认值，.env 可覆盖。
 """

@@ -2,8 +2,8 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 已确认(v1.3 新增登录权限与闲聊节点) |
-| 日期 | 2026-12-21 |
+| 状态 | 已确认并完成 MVP 开发(v1.3.1 已按实际实现回填) |
+| 日期 | 2026-12-21(v1.3.1 回填于 2026-12-22) |
 | 项目性质 | 0 到 1 新建项目 |
 | 工期 | MVP 1.5 天,后续迭代优化 |
 | 配套 | [全景图_v1.3.png](全景图_v1.3.png) |
@@ -16,6 +16,7 @@
 | v1.1 | 2026-12-21 | 补充:导入与问答链路逐节点规格、关键参数、数据模型、接口、Prompt 设计、评测方案、异常降级、配置清单 |
 | v1.2 | 2026-12-21 | 评审修订:① F4 实体与澄清降级 P1;② advice 改为纯拒答+引导话术消除路由矛盾;③ 时效过滤改用 MongoDB 有效 doc_id 列表+Milvus `doc_id in [...]`;④ `gte-rerank` 断崖绝对分差调为 0.15 并要求实测校准;⑤ F12 明确流式结束后仅在 final 附告警,不做重生成 |
 | v1.3 | 2026-12-21 | 新增:① MySQL + JWT 用户登录注册与角色分流(`user` 走问答,`admin` 可选导入或问答,后端强鉴权);② `chitchat` 独立 LangGraph 节点(`n2b_chitchat`),`qwen-flash` 自然流式闲聊,跳过检索;③ 保持轻量,MVP 基础设施移除 Neo4j 预留(仅留 L7 远期路线图) |
+| v1.3.1 | 2026-12-22 | 实现回填(不改需求,只对齐事实):① 重排模型实际为 `qwen3.7-text-rerank`(`gte-rerank` 在当前账号 403);② 导入图实现 6 节点(n5 实体提取为 P1 预留)、问答图实现 10 节点(n3 实体确认为 P1 预留),`fin_entities` / `entity_names` MVP 未建;③ 资料管理新增 Milvus 读时对账、向量缺失自动失效、三库联动彻底删除(接口增至 12 个)与前端多文件批量导入;④ MinIO 原文件路径改为 `raw/{file_md5}.{ext}`;⑤ 评测:实际执行 E1 / E3 / E4 / E5_no_status 四组,新增 RAGAS 五维补充评测(11.4);⑥ 新增 15.1 实测验收结果;⑦ 后续迭代补充 L9 / L10 |
 
 ---
 
@@ -95,10 +96,10 @@
 | F7 | 带引用回答 | P0 | 结论带编号引用,流式输出 |
 | F8 | 拒答与合规 | P0 | 意图分流、置信度拒答、免责声明 |
 | F9 | 会话历史 | P0 | 多轮对话、查询改写 |
-| F10 | 评测 | P0 | 评测集、指标脚本、消融对比 |
+| F10 | 评测 | P0 | 评测集、指标脚本、消融对比;补充 RAGAS 五维评测(见 11.4) |
 | F11 | 基础前端 | P0 | 登录注册页(`login.html`)、问答页(`chat.html`)、导入页(`import.html`) |
 | F12 | 答案后校验 | P1 | 流式结束后校验回答中的数字是否在引用原文中出现,仅在 `final` 事件附加告警提示,不做重生成 |
-| F13 | 资料管理 | P1 | 资料列表、下线(标记失效)、重新导入(仅 `admin`) |
+| F13 | 资料管理 | P1 | 资料列表(读时与 Milvus 实时对账,向量缺失自动置为失效)、下线 / 恢复上线、彻底删除(Milvus → MongoDB → MinIO 三库联动)、重新导入与多文件批量上传(仅 `admin`) |
 | F14 | 登录注册与角色分流 | P0(后置套壳) | MySQL `users` 表 + JWT 鉴权;`user` 仅进问答页,`admin` 可选导入页或问答页;后端接口强校验角色(RAG 核心跑通后实施) |
 | F15 | 自然闲聊节点 | P0 | `n2b_chitchat` 独立 LangGraph 节点,命中 `chitchat` 跳过检索直接由 `qwen-flash` 流式友好回复 |
 
@@ -114,6 +115,8 @@
 | L6 | 前端界面优化 |
 | L7 | Graph-RAG:Neo4j 表达"政策—条款—产品"关系 |
 | L8 | Agentic-RAG:Agent 自主选择向量库、结构化查询、图谱 |
+| L9 | 生效日期粒度:把文档级 `effective_date` 细化到切片 / 条款级(评测 Q32 暴露:文档级 2024-07-01 与条款“2023 年 7 月起”冲突) |
+| L10 | 意图边界收紧:在意图 Prompt 中补“风险科普 vs 投资建议”反例(RAGAS 评测中 Q12“定投能否保证盈利”被路由为 advice 而误拒) |
 
 ### 3.3 明确不做
 
@@ -151,7 +154,7 @@
 |---|---|---|
 | 用户层 | 登录页(`login.html`)、问答页(`chat.html`)、导入页(`import.html`) | HTML + fetch SSE + JWT |
 | 服务层 | FastAPI | 认证服务(`/api/auth/*`)、导入服务、问答服务、资料管理、健康检查 |
-| 编排层 | LangGraph | 导入图(离线 7 节点)、问答图(在线 11 节点) |
+| 编排层 | LangGraph | 导入图(编号 7 节点,MVP 实现 6 个,n5 实体提取为 P1 预留)、问答图(编号 11 节点,MVP 实现 10 个,n3 实体确认为 P1 预留) |
 | 模型层 | Qwen LLM / VL / Reranker(API),bge-m3(本地 GPU) | `qwen-flash` 负责改写/意图/自动分类/闲聊,`qwen-plus` 负责带引用生成 |
 | 数据层 | Milvus、MongoDB、MinIO、MySQL(虚拟机) | 实例独立命名强隔离 |
 | 观测层 | 日志、链路追踪、问答日志 | |
@@ -163,7 +166,7 @@
 | 编排 | LangGraph | 节点化、可加条件路由和并行分支,便于做消融开关 |
 | 大模型 | Qwen(qwen-plus 生成,qwen-flash 改写/意图/分类/闲聊) | 中文好、成本低;按任务难度分模型 |
 | 视觉模型 | qwen-vl(迭代项启用) | 图片和扫描件摘要 |
-| 重排序 | Qwen gte-rerank(API) | 本地 6GB 显存只留给 bge-m3 |
+| 重排序 | Qwen `qwen3.7-text-rerank`(DashScope API) | 本地 6GB 显存只留给 bge-m3;原定 `gte-rerank` 在当前账号返回 403,改用该模型(约 ¥0.5/百万 Token) |
 | 嵌入 | bge-m3 本地 | 一个模型同时出稠密和稀疏;稀疏向量对条款编号、基金代码、专有名词更敏感 |
 | PDF 解析 | MinerU | 保留标题层级和表格 |
 | 向量库 | Milvus | 原生支持稀疏向量和混合检索、标量过滤 |
@@ -185,7 +188,7 @@
 | ② 解析转 MD | 文件 | PDF 走 MinerU;DOCX 经 python-docx 转 MD;MD、TXT 直读 | md_content |
 | ③ 清洗与自动分类 | md_content | 去页眉页脚、页码、多余空行;再由 `qwen-flash` 读文档前 1500 字自动判定 `doc_type`(faq/policy/risk/fund/other)并抽取 `effective_date`、`status`、`source_org` | clean_md、自动抽取元数据 |
 | ④ 差异化切分 | clean_md、doc_type | 见 6.2 | chunks |
-| ⑤ 元数据与实体 | chunks | 注入元数据;LLM 提取文档级主题实体;写实体集合 | chunks + entities |
+| ⑤ 元数据与实体(P1,MVP 未实现) | chunks | 注入元数据;LLM 提取文档级主题实体;写实体集合(MVP 元数据在 ④ 切分时直接注入,本节点默认跳过) | chunks + entities |
 | ⑥ 向量化 | chunks | bge-m3 批量生成稠密和稀疏向量;嵌入文本带上下文前缀 | chunks + 向量 |
 | ⑦ 入库 | chunks | 按 file_md5 删旧再写入;回写 chunk_id;更新 `documents.chunk_count` | 入库结果 |
 
@@ -217,15 +220,15 @@
 | doc_type | faq / policy / risk / fund / other | n3 自动判定(`qwen-flash`) |
 | file_title | 个人养老金实施办法 | 文件名 |
 | source_org | 人社部 / 证监会 / 某基金公司 | n3 自动抽取(`qwen-flash`) |
-| publish_date | 2022-11-04 | n3 自动抽取(`qwen-flash`) |
+| publish_date | 2022-11-04 | MVP 未单独抽取,以 `effective_date` 代替 |
 | effective_date | 2022-11-04 | n3 自动抽取(`qwen-flash`) |
 | status | effective / expired | n3 自动抽取,可在资料管理中修改 |
 | section_path | 第三章 > 第十二条 | 切分时生成 |
 | part | 1、2、3 | 长切序号 |
-| entity_names | ["个人养老金"] | 实体提取 |
-| source_url | https://... | 登记表 |
+| entity_names | ["个人养老金"] | 实体提取(P1,MVP 未落库) |
+| source_url | https://... | 仅记录在 `资料/资料登记表.csv`,不入库 |
 
-### 6.4 主题实体
+### 6.4 主题实体(P1 预留,MVP 未实现)
 
 - **提取**:每个文档由 LLM 提取 1 到 5 个主题实体,类型为 fund / policy / product / org。
 - **归一**:同一实体的简称、全称作为 aliases 合并,例如"个人养老金"和"个人养老金制度"。
@@ -255,7 +258,7 @@
 | ②b 闲聊回复 | rewritten_query、近 3 轮历史 | 独立 LangGraph 节点,跳过检索,调用 `qwen-flash` 流式友好回应(严禁顺嘴给投资建议) | 流式输出 → ⑩ |
 | ③ 实体确认(P1) | rewritten_query | `ENABLE_ENTITY_FILTER=true` 时启用:LLM 提取实体 → 实体集合对齐;MVP 默认跳过 | 唯一命中 → 过滤;多个相近 → 澄清;未命中或关闭 → 不加实体过滤 |
 | ④ 混合检索 | query、过滤条件 | 先查 MongoDB 有效 `doc_id` 列表;稠密、稀疏各召回 top 30,RRF 融合;Milvus 用 `doc_id in [...]` 过滤失效版本,可选 doc_type | top 20 候选 |
-| ⑤ 重排序与截断 | top 20 | gte-rerank 打分降序;断崖截断 | 3 到 8 个片段 |
+| ⑤ 重排序与截断 | top 20 | `qwen3.7-text-rerank` 打分降序;断崖截断 | 3 到 8 个片段 |
 | ⑥ 置信度判断 | rerank 分数 | top1 < 阈值则拒答 | 通过 → ⑦;否则 → 无依据话术 |
 | ⑦ 组装 Prompt | 片段、历史、问题 | 片段编号 `[1]...[n]`,附文件名、章节、生效日期 | messages |
 | ⑧ 流式生成 | messages | qwen-plus,temperature 0.1,SSE 推送 | answer |
@@ -293,7 +296,7 @@
 
 | 参数 | 值 | 说明 |
 |---|---|---|
-| reranker | gte-rerank(DashScope,输出归一化分数 `[0, 1]`) | |
+| reranker | `qwen3.7-text-rerank`(DashScope,输出归一化分数 `[0, 1]`) | 实测 `no_answer` 题 top1 最高 0.2812、有答案题最低 0.8746 |
 | 保留下限 / 上限 | 3 / 8 | |
 | 断崖截断 | 绝对分差 ≥ 0.15 或相对分差 ≥ 25%(上线前用 5~10 条真实题校准) | 在下限到上限之间找第一个断崖 |
 | 拒答阈值 | top1 < 0.3(上线前用 no_answer 题实测分布校准) | |
@@ -335,9 +338,9 @@
 | status | VARCHAR(16) | 标量过滤 |
 | effective_date | VARCHAR(10) | |
 | source_org | VARCHAR(128) | |
-| entity_names | ARRAY<VARCHAR> | 标量过滤 |
+| entity_names | ARRAY<VARCHAR> | 标量过滤(P1 预留,MVP 未建该字段) |
 
-**集合 `fin_entities`**
+**集合 `fin_entities`(P1 预留,MVP 未建)**
 
 | 字段 | 类型 |
 |---|---|
@@ -361,7 +364,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| `raw/{doc_type}/{file_md5}.{ext}` | 原始文件 |
+| `raw/{file_md5}.{ext}` | 原始文件(上传时尚未分类,故路径不含 `doc_type`) |
 | `md/{file_md5}.md` | 解析后的 Markdown |
 | `images/{file_md5}/{n}.png` | 文档图片(迭代项使用) |
 
@@ -384,14 +387,17 @@
 | POST | `/api/auth/register` | 公开 | 用户注册(强制 `role="user"`),重名 `409`,成功返回 JWT |
 | POST | `/api/auth/login` | 公开 | 校验 MySQL 密码哈希,失败 `401`,成功返回 JWT 与 `role` |
 | GET | `/api/auth/me` | `user / admin` | 解析 JWT 返回当前用户信息与角色 |
-| POST | `/api/import/upload` | `admin` | 上传文件(非 admin 返回 `403`),返回 `task_id` |
+| POST | `/api/import/upload` | `admin` | 上传单个文件(非 admin 返回 `403`),返回 `task_id`;前端多选时按队列逐个串行调用 |
 | GET | `/api/import/progress/{task_id}` | `admin` | `fetch` 流式 SSE 推送导入进度(带 Bearer Token) |
-| GET | `/api/documents` | `admin` | 资料列表,支持按 `doc_type`、`status` 筛选 |
-| PATCH | `/api/documents/{doc_id}/status` | `admin` | 修改 MongoDB `documents.status`(下线 = expired),检索实时生效 |
+| GET | `/api/documents` | `admin` | 资料列表,支持按 `doc_type`、`status` 筛选;读时实时核对 Milvus 切片数,返回 `milvus_chunk_count`、`vector_synced`,已导入完成但向量缺失(0 切片)的生效资料自动置为 `expired` |
+| PATCH | `/api/documents/{doc_id}/status` | `admin` | 修改 MongoDB `documents.status`(下线 = expired),检索实时生效;恢复上线时若 Milvus 无切片返回 `400` |
+| DELETE | `/api/documents/{doc_id}` | `admin` | 彻底删除:按 Milvus 切片 → MongoDB 台账 → MinIO 原文件与 MD 的顺序联动清理,资料不存在返回 `404` |
 | POST | `/api/chat/stream` | `user / admin` | 请求体 `{session_id, query}`,`fetch` 流式 SSE 返回答案 |
 | GET | `/api/chat/history/{session_id}` | `user / admin` | 查询会话历史(强制校验 `user_id` 归属,越权返回 `403`) |
 | DELETE | `/api/chat/history/{session_id}` | `user / admin` | 清空会话(强制校验 `user_id` 归属,越权返回 `403`) |
-| GET | `/api/health` | 公开 | 检查 Milvus、MongoDB、MinIO、MySQL、bge-m3 连通状态 |
+| GET | `/api/health` | 公开 | 检查 Milvus、MongoDB、MinIO、MySQL、bge-m3 状态,返回 `{status, milvus, mongodb, minio, mysql, bge_m3}`(只返回状态词,不泄露地址与账号) |
+
+共 **12** 个接口。
 
 ## 10. Prompt 设计要点
 
@@ -444,6 +450,16 @@
 
 每个节点设开关(配置项),评测脚本按实验组切换配置跑同一评测集,输出对比表。
 
+**实际执行的实验组(v1.3.1 回填)**:E1(纯稠密基线)、E3(+ 稀疏混合检索)、E4(+ 重排 + 阈值拒答,即完整版)、E5_no_status(完整版但关闭时效过滤,作对照)。E2(差异化切分)与 E6(拒答阈值扫描)MVP 未单独跑对照:差异化切分为导入期决策、所有组共用,拒答阈值以 `no_answer` 与有答案题的 top1 分布校准代替(0.2812 vs 0.8746,阈值 0.3)。
+
+### 11.4 RAGAS 补充评测
+
+- 目的:用行业标准指标补充自建评测,二者互补、不互相替代。
+- 范围:E4 完整版,评测集中有库内答案的 19 道题(fact / policy / risk / compare / multi_turn);拒答题与闲聊题不参与。
+- 输入字段(经典命名):`question`、`answer`(`final_answer`)、`contexts`(重排后切片正文)、`ground_truth`(`key_points` 拼接)。
+- 五项指标:`faithfulness`(忠实度,检测幻觉)、`answer_relevancy`(答案相关性)、`answer_correctness`(答案正确性,对照 `ground_truth` 的事实 F1 + 语义相似度)、`context_precision`(上下文精确度)、`context_recall`(上下文召回率)。
+- 判分:Judge LLM 用 `qwen-flash`,Embeddings 复用本地 `bge-m3`(零额外费用),评测全程 `persist=False` 不写库。脚本 `code/scripts/run_ragas.py`,报告 `03-评测/ragas_report.md`。
+
 ## 12. 异常处理与降级
 
 | 异常 | 处理 |
@@ -475,7 +491,7 @@
 
 | 类别 | 参数 | 默认值 |
 |---|---|---|
-| 模型 | LLM_MODEL / LLM_FAST_MODEL / RERANK_MODEL | qwen-plus / qwen-flash / gte-rerank |
+| 模型 | LLM_MODEL / LLM_FAST_MODEL / RERANK_MODEL | qwen-plus / qwen-flash / qwen3.7-text-rerank |
 | 模型 | LLM_TEMPERATURE | 0.1 |
 | 嵌入 | BGE_M3_PATH / BGE_DEVICE / BGE_FP16 / EMBED_BATCH | 本地路径 / cuda:0 / true / 16 |
 | 切分 | MAX_CHUNK_LEN / MIN_CHUNK_LEN / CHUNK_OVERLAP | 800 / 200 / 50 |
@@ -502,6 +518,23 @@
 | 全链路演示 | 登录注册与角色分流 → 导入 → 提问(含闲聊/多轮/带引用流式/拒答),全部走通 |
 
 > 以上为目标值,最终以实测为准,不虚报。
+
+### 15.1 MVP 实测验收结果(完整版 E4,32 题 9 类评测集)
+
+| 指标 | 目标 | 实测 | 结论 |
+|---|---|---|---|
+| 评测集规模 | ≥ 28 条,9 类 | 32 条,9 类 | 达成 |
+| Recall@5 | ≥ 80% | 100%(MRR 0.947) | 达成(本评测集 Top-5 召回已饱和,区分度有限) |
+| 引用正确率 | ≥ 85% | 92.1% | 达成 |
+| 拒答准确率 | advice / out_of_scope 100%;no_answer ≥ 80% | 三类均 100%,事实误拒率 0% | 达成 |
+| 闲聊路由 | 不检索、无 citations;混合句仍拦截 | 100% | 达成 |
+| 消融对比 | 至少 E1、E3、E4 | E1 / E3 / E4 / E5_no_status 四组 | 达成 |
+| 全链路演示 | 登录分流 → 导入 → 提问全部走通 | 已走通(FastAPI 真实联调通过,含登录分流、批量导入、台账对账与彻底删除) | 达成 |
+| 首字延迟(不阻塞验收) | P50 / P95 目标 ≤ 3 秒 | P50 2213 ms,P95 4157 ms | P95 未达,瓶颈为 `n2` 意图分类与 `n5` 重排 |
+| 资料自动分类(附加) | — | `doc_type` 15/15,`status` 15/15 | 125 个切片入库 |
+| RAGAS 五维(附加,19 题) | — | faithfulness 0.7126 / answer_relevancy 0.7938 / answer_correctness 0.6916 / context_precision 0.8333 / context_recall 0.8947 | 剔除误拒答的 Q12 后依次为 0.7522 / 0.8379 / 0.7077 / 0.8796 / 0.9444 |
+
+> 说明:评测集规模有限、判分为单一 LLM,存在波动;RAGAS 中 Q12(“定投能否保证盈利”)被意图路由为 advice 而拒答,导致其 5 项指标接近 0,已计入 L10 后续迭代。
 
 ## 16. 数据需求
 
