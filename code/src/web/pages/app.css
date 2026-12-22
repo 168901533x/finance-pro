@@ -1518,6 +1518,113 @@ td.nowrap { white-space: nowrap; }
   align-items: center;
   gap: 6px;
 }
+.file-queue {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+.queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.queue-clear {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.queue-clear:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  font-size: 12.5px;
+}
+.queue-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.queue-name {
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-size {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.queue-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.queue-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.queue-status.pending {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+}
+.queue-status.running {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--primary);
+}
+.queue-status.done {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--ok);
+}
+.queue-status.error {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.queue-remove {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+.queue-remove:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
 .empty-row { padding: 32px; color: var(--muted); text-align: center; }
 
 @media (max-width: 920px) {

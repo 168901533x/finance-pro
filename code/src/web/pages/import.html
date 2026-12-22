@@ -106,17 +106,19 @@
                 <line x1="12" y1="3" x2="12" y2="15"/>
               </svg>
             </span>
-            <div class="drop-title">拖拽文件到此处，或点击选择</div>
-            <div class="file-name" id="fileName">支持 .pdf / .docx / .md / .txt，单个不超过 50MB</div>
+            <div class="drop-title">拖拽文件到此处，或点击选择（支持多选批量导入）</div>
+            <div class="file-name" id="fileName">支持 .pdf / .docx / .md / .txt，可一次选择多个文件，单个不超过 50MB</div>
             <div class="format-chips" aria-hidden="true">
               <span class="format-chip">PDF</span>
               <span class="format-chip">DOCX</span>
               <span class="format-chip">MD</span>
               <span class="format-chip">TXT</span>
+              <span class="format-chip">支持多选</span>
               <span class="format-chip">≤ 50MB</span>
             </div>
           </div>
-          <input id="fileInput" type="file" accept=".pdf,.docx,.md,.txt" hidden>
+          <input id="fileInput" type="file" accept=".pdf,.docx,.md,.txt" multiple hidden>
+          <div id="fileQueue" class="file-queue" hidden></div>
           <button id="uploadBtn" class="btn btn-primary btn-block" type="button" style="margin-top: 14px;">上传并开始智能入库</button>
           <div id="uploadMessage" class="message-box" hidden></div>
         </div>
