@@ -24,6 +24,8 @@
   var dropzone = document.getElementById('dropzone');
   var fileInput = document.getElementById('fileInput');
   var fileNameEl = document.getElementById('fileName');
+  var fileQueueEl = document.getElementById('fileQueue');
+  var fileTitleInput = document.getElementById('file_title');
   var uploadBtn = document.getElementById('uploadBtn');
   var uploadMessage = document.getElementById('uploadMessage');
   var progressPanel = document.getElementById('progressPanel');
@@ -39,8 +41,10 @@
   var statExpired = document.getElementById('statExpired');
   var statChunks = document.getElementById('statChunks');
 
-  var selectedFile = null;
-  var DEFAULT_HINT = '支持 .pdf / .docx / .md / .txt，单个不超过 50MB';
+  var queueItems = []; // { file: File, status: 'pending'|'running'|'done'|'error', label: string }
+  var isUploading = false;
+  var DEFAULT_HINT = '支持 .pdf / .docx / .md / .txt，可一次选择多个文件，单个不超过 50MB';
+  var DEFAULT_TITLE_PLACEHOLDER = '例如：个人养老金实施办法';
 
   function setMessage(box, text, isError) {
     box.textContent = text;
@@ -55,13 +59,92 @@
     return (bytes / 1024 / 1024).toFixed(1) + ' MB';
   }
 
-  function pickFile(file) {
-    selectedFile = file || null;
-    dropzone.classList.toggle('has-file', !!selectedFile);
-    fileNameEl.textContent = selectedFile
-      ? '已选择：' + selectedFile.name + '（' + formatSize(selectedFile.size) + '）'
-      : DEFAULT_HINT;
+  function renderQueue() {
+    var count = queueItems.length;
+    dropzone.classList.toggle('has-file', count > 0);
+    if (count === 0) {
+      fileNameEl.textContent = DEFAULT_HINT;
+      fileQueueEl.hidden = true;
+      fileQueueEl.textContent = '';
+    } else if (count === 1) {
+      fileNameEl.textContent = '已选择：' + queueItems[0].file.name + '（' + formatSize(queueItems[0].file.size) + '）';
+      fileQueueEl.hidden = false;
+    } else {
+      var totalSize = queueItems.reduce(function (acc, it) { return acc + it.file.size; }, 0);
+      fileNameEl.textContent = '已选择 ' + count + ' 个文件（共 ' + formatSize(totalSize) + '），将逐个串行入库';
+      fileQueueEl.hidden = false;
+    }
+
+    // 多文件批量导入时禁用单文件自定义标题，避免多个文件重名覆盖
+    var multi = count > 1;
+    fileTitleInput.disabled = multi;
+    fileTitleInput.placeholder = multi ? '批量导入时自动使用各文件原名' : DEFAULT_TITLE_PLACEHOLDER;
+
+    uploadBtn.textContent = count > 1 ? '批量上传并智能入库（' + count + ' 个文件）' : '上传并开始智能入库';
+
+    if (count === 0) { return; }
+
+    fileQueueEl.textContent = '';
+    var header = el('div', 'queue-head');
+    header.appendChild(el('span', 'queue-head-title', '待导入队列（' + count + '）'));
+    if (!isUploading) {
+      var clearBtn = el('button', 'queue-clear', '清空');
+      clearBtn.type = 'button';
+      clearBtn.addEventListener('click', function () {
+        queueItems = [];
+        fileInput.value = '';
+        uploadMessage.hidden = true;
+        renderQueue();
+      });
+      header.appendChild(clearBtn);
+    }
+    fileQueueEl.appendChild(header);
+
+    var list = el('div', 'queue-list');
+    queueItems.forEach(function (item, idx) {
+      var row = el('div', 'queue-item');
+      var info = el('div', 'queue-info');
+      info.appendChild(el('span', 'queue-name', item.file.name));
+      info.appendChild(el('span', 'queue-size', formatSize(item.file.size)));
+      row.appendChild(info);
+
+      var right = el('div', 'queue-right');
+      right.appendChild(el('span', 'queue-status ' + item.status, item.label));
+      if (!isUploading) {
+        var rm = el('button', 'queue-remove', '×');
+        rm.type = 'button';
+        rm.title = '移出队列';
+        rm.addEventListener('click', function () {
+          queueItems.splice(idx, 1);
+          renderQueue();
+        });
+        right.appendChild(rm);
+      }
+      row.appendChild(right);
+      list.appendChild(row);
+    });
+    fileQueueEl.appendChild(list);
+  }
+
+  function addFiles(fileList) {
+    if (isUploading || !fileList || !fileList.length) { return; }
+    // 如果上一批已全部跑完，再次选文件时自动开启新队列
+    if (queueItems.length && queueItems.every(function (it) { return it.status === 'done' || it.status === 'error'; })) {
+      queueItems = [];
+    }
+    var existing = {};
+    queueItems.forEach(function (it) {
+      existing[it.file.name + '|' + it.file.size + '|' + it.file.lastModified] = true;
+    });
+    Array.prototype.forEach.call(fileList, function (file) {
+      var key = file.name + '|' + file.size + '|' + file.lastModified;
+      if (!existing[key]) {
+        existing[key] = true;
+        queueItems.push({ file: file, status: 'pending', label: '待导入' });
+      }
+    });
     uploadMessage.hidden = true;
+    renderQueue();
   }
 
   function log(text) {
@@ -98,62 +181,144 @@
     } catch (err) { /* ignore */ }
   }
 
-  /* ---------- 上传与导入进度 ---------- */
+  /* ---------- 上传与导入进度（支持单文件与多文件串行批量导入） ---------- */
+
+  async function uploadSingleItem(item, index, total, sharedOverrides) {
+    var form = new FormData();
+    form.append('file', item.file);
+    Object.keys(sharedOverrides).forEach(function (key) {
+      form.append(key, sharedOverrides[key]);
+    });
+
+    item.status = 'running';
+    item.label = '上传中…';
+    renderQueue();
+    log('[' + (index + 1) + '/' + total + '] 开始导入：' + item.file.name);
+
+    var res = await Auth.fetch('/api/import/upload', { method: 'POST', body: form });
+    if (res.status === 401) {
+      Auth.clear();
+      location.replace('login.html');
+      return { ok: false, authExpired: true };
+    }
+    if (!res.ok) {
+      var errText = await KB.readError(res);
+      item.status = 'error';
+      item.label = '失败';
+      renderQueue();
+      log('[' + (index + 1) + '/' + total + '] 上传失败：' + errText);
+      return { ok: false, message: errText };
+    }
+
+    var created = await res.json();
+    log('[' + (index + 1) + '/' + total + '] 任务已创建：' + created.task_id);
+
+    var stream = await Auth.fetch('/api/import/progress/' + encodeURIComponent(created.task_id));
+    if (!stream.ok) {
+      var streamErr = await KB.readError(stream);
+      item.status = 'error';
+      item.label = '失败';
+      renderQueue();
+      log('[' + (index + 1) + '/' + total + '] 进度连接失败：' + streamErr);
+      return { ok: false, message: streamErr };
+    }
+
+    var outcome = { ok: false, message: '导入未返回终态' };
+    await KB.readSSE(stream, {
+      progress: function (data) {
+        var pct = Number(data.progress || 0);
+        var overall = Math.round(((index + pct / 100) / total) * 100);
+        progressFill.style.width = overall + '%';
+        item.label = '导入中 ' + pct + '%';
+        renderQueue();
+        log('[' + (index + 1) + '/' + total + ' · ' + pct + '%] ' + (data.message || data.node || ''));
+      },
+      final: function (data) {
+        var overall = Math.round(((index + 1) / total) * 100);
+        progressFill.style.width = overall + '%';
+        var chunks = data.inserted_count === undefined ? '' : (' · ' + data.inserted_count + ' 切片');
+        item.status = 'done';
+        item.label = '已完成' + chunks;
+        renderQueue();
+        log('[' + (index + 1) + '/' + total + '] ' + (data.message || '导入完成'));
+        outcome = { ok: true, message: data.message || '导入完成' };
+      },
+      error: function (data) {
+        item.status = 'error';
+        item.label = '失败';
+        renderQueue();
+        var msg = data.detail || data.message || '导入失败';
+        log('[' + (index + 1) + '/' + total + '] 导入失败：' + msg);
+        outcome = { ok: false, message: msg };
+      }
+    });
+    return outcome;
+  }
 
   async function upload() {
-    if (!selectedFile) {
+    if (!queueItems.length) {
       setMessage(uploadMessage, '请先选择需要导入的文件', true);
       return;
     }
-    var form = new FormData();
-    form.append('file', selectedFile);
-    ['doc_type', 'file_title', 'source_org', 'effective_date', 'status'].forEach(function (key) {
-      var value = document.getElementById(key).value.trim();
-      if (value) { form.append(key, value); }
-    });
+    var pending = queueItems.filter(function (it) { return it.status !== 'done'; });
+    if (!pending.length) {
+      setMessage(uploadMessage, '队列中的文件已全部导入完成，请重新选择文件', false);
+      return;
+    }
 
+    var multi = queueItems.length > 1;
+    var sharedOverrides = {};
+    ['doc_type', 'source_org', 'effective_date', 'status'].forEach(function (key) {
+      var value = document.getElementById(key).value.trim();
+      if (value) { sharedOverrides[key] = value; }
+    });
+    if (!multi) {
+      var titleVal = fileTitleInput.value.trim();
+      if (titleVal) { sharedOverrides.file_title = titleVal; }
+    }
+
+    isUploading = true;
     uploadBtn.disabled = true;
     uploadMessage.hidden = true;
-    progressPanel.hidden = true;
+    progressPanel.hidden = false;
     progressFill.style.width = '0%';
     progressLog.textContent = '';
-    try {
-      var res = await Auth.fetch('/api/import/upload', { method: 'POST', body: form });
-      if (res.status === 401) { Auth.clear(); location.replace('login.html'); return; }
-      if (!res.ok) {
-        setMessage(uploadMessage, await KB.readError(res), true);
-        return;
-      }
-      var created = await res.json();
-      progressPanel.hidden = false;
-      log('任务已创建：' + created.task_id);
+    renderQueue();
 
-      var stream = await Auth.fetch('/api/import/progress/' + encodeURIComponent(created.task_id));
-      if (!stream.ok) {
-        setMessage(uploadMessage, await KB.readError(stream), true);
-        return;
-      }
-      await KB.readSSE(stream, {
-        progress: function (data) {
-          progressFill.style.width = (data.progress || 0) + '%';
-          log('[' + (data.progress || 0) + '%] ' + (data.message || data.node || ''));
-        },
-        final: function (data) {
-          progressFill.style.width = '100%';
-          log(data.message || '导入完成');
-          setMessage(uploadMessage, data.message || '导入完成', false);
+    var successCount = 0;
+    var failCount = 0;
+    var lastMessage = '';
+    try {
+      for (var i = 0; i < pending.length; i++) {
+        var result = await uploadSingleItem(pending[i], i, pending.length, sharedOverrides);
+        if (result.authExpired) { return; }
+        if (result.ok) {
+          successCount += 1;
+          lastMessage = result.message;
           loadDocuments();
           loadStats();
-        },
-        error: function (data) {
-          log('导入失败：' + (data.detail || data.message || ''));
-          setMessage(uploadMessage, data.message || '导入失败', true);
+        } else {
+          failCount += 1;
+          lastMessage = result.message;
         }
-      });
+      }
+      progressFill.style.width = '100%';
+      if (pending.length === 1) {
+        setMessage(uploadMessage, lastMessage || (failCount ? '导入失败' : '导入完成'), failCount > 0);
+      } else {
+        setMessage(
+          uploadMessage,
+          '批量导入完成：成功 ' + successCount + ' 个，失败 ' + failCount + ' 个',
+          failCount > 0
+        );
+      }
     } catch (err) {
       setMessage(uploadMessage, '网络异常，连接中断', true);
     } finally {
+      isUploading = false;
       uploadBtn.disabled = false;
+      fileInput.value = '';
+      renderQueue();
     }
   }
 
@@ -318,17 +483,17 @@
 
   /* ---------- 事件绑定 ---------- */
 
-  dropzone.addEventListener('click', function () { fileInput.click(); });
-  fileInput.addEventListener('change', function () { pickFile(fileInput.files[0]); });
+  dropzone.addEventListener('click', function () { if (!isUploading) { fileInput.click(); } });
+  fileInput.addEventListener('change', function () { addFiles(fileInput.files); fileInput.value = ''; });
   dropzone.addEventListener('dragover', function (event) {
     event.preventDefault();
-    dropzone.classList.add('dragover');
+    if (!isUploading) { dropzone.classList.add('dragover'); }
   });
   dropzone.addEventListener('dragleave', function () { dropzone.classList.remove('dragover'); });
   dropzone.addEventListener('drop', function (event) {
     event.preventDefault();
     dropzone.classList.remove('dragover');
-    if (event.dataTransfer.files.length) { pickFile(event.dataTransfer.files[0]); }
+    if (event.dataTransfer.files.length) { addFiles(event.dataTransfer.files); }
   });
   uploadBtn.addEventListener('click', upload);
   filterType.addEventListener('change', loadDocuments);
