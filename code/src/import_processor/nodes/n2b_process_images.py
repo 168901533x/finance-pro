@@ -74,6 +74,7 @@ def run(state: ImportGraphState) -> dict:
     minio_client.ensure_bucket()
     uploaded_keys: list[str] = []
     uploaded_map: dict[str, str] = {}  # safe_name -> canonical_url
+    caption_cache: dict[str, tuple[bool, str]] = {}  # safe_name -> (skipped_as_logo, caption)
     caption_count = 0
 
     out_parts: list[str] = []
@@ -105,17 +106,24 @@ def run(state: ImportGraphState) -> dict:
 
         caption = ""
         if base_config.ENABLE_IMAGE_CAPTION:
-            context_hint = _build_context_hint(raw_md, match.start(), match.end(), file_title)
-            try:
-                caption = llm_client.describe_image(blob, mime_type=mime_type, context_hint=context_hint)
-            except Exception as exc:
-                logger.warning("n2b 图表识别失败（降级保留原图链接）(%s): %s", safe_name, exc)
-                caption = ""
-            else:
-                if not caption:
-                    # VLM 判定为纯 Logo/装饰图（SKIP）：不上传、不污染切片
-                    logger.info("n2b VLM 判定为装饰图/Logo，已跳过: %s", safe_name)
+            if safe_name in caption_cache:
+                skipped, caption = caption_cache[safe_name]
+                if skipped:
                     continue
+            else:
+                context_hint = _build_context_hint(raw_md, match.start(), match.end(), file_title)
+                try:
+                    caption = llm_client.describe_image(blob, mime_type=mime_type, context_hint=context_hint)
+                except Exception as exc:
+                    logger.warning("n2b 图表识别失败（降级保留原图链接）(%s): %s", safe_name, exc)
+                    caption = ""
+                else:
+                    if not caption:
+                        # VLM 判定为纯 Logo/装饰图（SKIP）：不上传、不污染切片
+                        caption_cache[safe_name] = (True, "")
+                        logger.info("n2b VLM 判定为装饰图/Logo，已跳过: %s", safe_name)
+                        continue
+                    caption_cache[safe_name] = (False, caption)
 
         if safe_name not in uploaded_map:
             minio_client.upload_bytes(minio_key, blob, content_type=mime_type)

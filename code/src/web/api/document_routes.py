@@ -1,6 +1,7 @@
 """资料管理路由（仅 admin）：资料列表（含 Milvus 实时对账）、上下线与三库联动彻底删除。"""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import re
 from typing import Any, Optional
 
@@ -23,6 +24,17 @@ image_router = APIRouter(prefix="/api/images", tags=["images"])
 
 _MD5_RE = re.compile(r"^[0-9a-fA-F]{32}$")
 _SAFE_IMG_RE = re.compile(r"^[A-Za-z0-9._\-]{1,120}$")
+AUTO_EXPIRE_GRACE_SEC = 60  # 新导入文档宽限期：避免 Milvus 秒级可见延迟误杀刚入库文档
+
+
+def _past_grace_period(doc: dict, now: datetime) -> bool:
+    """判断文档最后更新时间是否已超过宽限期；无时间戳时默认已过期。"""
+    ts = doc.get("updated_at") or doc.get("created_at")
+    if not isinstance(ts, datetime):
+        return True
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return (now - ts).total_seconds() >= AUTO_EXPIRE_GRACE_SEC
 
 _DB_ERRORS = (DBError, ConfigError, PyMongoError)
 _LIST_FIELDS = (
@@ -69,7 +81,7 @@ def list_documents(
     try:
         cursor = (
             mongo_client.get_db()[DOCUMENTS_COLLECTION]
-            .find(filters, {"_id": 0, **{field: 1 for field in _LIST_FIELDS}})
+            .find(filters, {"_id": 0, "updated_at": 1, **{field: 1 for field in _LIST_FIELDS}})
             .sort("created_at", -1)
         )
         raw_docs = list(cursor)
@@ -86,8 +98,9 @@ def list_documents(
             milvus_ok = False
             logger.warning("台账实时对账失败（Milvus 暂不可达）: %s", redact_error(exc))
 
-    # 读时自愈：已完成导入的文档若在 Milvus 中切片数为 0，自动将状态置为 expired，避免在线检索空跑
+    # 读时自愈：已完成导入且超过宽限期的文档若在 Milvus 中切片数为 0，自动将状态置为 expired
     if milvus_counts is not None:
+        now = datetime.now(timezone.utc)
         auto_expired: list[str] = []
         for doc in raw_docs:
             did = doc.get("doc_id", "")
@@ -96,6 +109,7 @@ def list_documents(
                 and doc.get("import_status") == "done"
                 and doc.get("status") == "effective"
                 and milvus_counts.get(did, 0) == 0
+                and _past_grace_period(doc, now)
             ):
                 try:
                     mongo_client.update_document_status(did, "expired")

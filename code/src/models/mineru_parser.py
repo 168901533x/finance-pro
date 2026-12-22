@@ -52,8 +52,8 @@ def _mineru_error(message: str, response: Optional[requests.Response] = None) ->
     return ParseError(message)
 
 
-def _mineru_parse_once(pdf_path: Path) -> str:
-    """MinerU v4 单次完整流程：申请上传链接 → 上传 → 轮询 → 下载 zip → 提取 full.md。"""
+def _mineru_parse_once(pdf_path: Path) -> tuple[str, dict[str, bytes]]:
+    """MinerU v4 单次完整流程：申请上传链接 → 上传 → 轮询 → 下载 zip → 提取 full.md 与内嵌图片。"""
     base_url = model_config.MINERU_BASE_URL.rstrip("/")
     headers = _mineru_headers()
 

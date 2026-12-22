@@ -131,6 +131,10 @@ def _build_overrides(
         text = effective_date.strip()
         if not _DATE_RE.match(text):
             raise HTTPException(status_code=400, detail="effective_date 必须是 YYYY-MM-DD 格式")
+        try:
+            datetime.strptime(text, "%Y-%m-%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"effective_date 不是合法日期：{text}") from exc
         overrides["effective_date"] = text
     return overrides
 
