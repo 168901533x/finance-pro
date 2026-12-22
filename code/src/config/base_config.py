@@ -27,6 +27,7 @@ else:
 
 
 def _env_int(name: str, default: int) -> int:
+    """读取整数类型环境变量；未配置时返回默认值。"""
     raw = os.getenv(name, "").strip()
     if not raw:
         return default
@@ -34,6 +35,25 @@ def _env_int(name: str, default: int) -> int:
         return int(raw)
     except ValueError as exc:
         raise ConfigError(f"{name} 必须是整数，当前值: {raw!r}") from exc
+
+
+def _env_float(name: str, default: float) -> float:
+    """读取浮点数类型环境变量；未配置时返回默认值。"""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"{name} 必须是数字，当前值: {raw!r}") from exc
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    """读取布尔类型环境变量（支持 true/1/yes/on）；未配置时返回默认值。"""
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in ("true", "1", "yes", "on")
 
 
 # ---- 切分参数（PRD 6.2） ----
@@ -52,12 +72,12 @@ RERANK_MIN_KEEP = 3
 RERANK_MAX_KEEP = 8
 CLIFF_ABS = 0.15
 CLIFF_REL = 0.25
-REFUSE_THRESHOLD = 0.3
+REFUSE_THRESHOLD = _env_float("REFUSE_THRESHOLD", 0.3)
 
 # ---- 会话与上下文预算（PRD 7.1） ----
-HISTORY_ROUNDS = 5
+HISTORY_ROUNDS = _env_int("HISTORY_ROUNDS", 5)
 CHITCHAT_HISTORY_ROUNDS = 3
-MAX_CONTEXT_CHARS = 8000  # 组装引用 Prompt 时的参考资料字符总上限
+MAX_CONTEXT_CHARS = _env_int("MAX_CONTEXT_CHARS", 8000)  # 组装引用 Prompt 时的参考资料字符总上限
 
 # ---- JWT（密钥只从 .env 读取，无默认值） ----
 JWT_SECRET = os.getenv("JWT_SECRET", "").strip()
@@ -65,11 +85,11 @@ JWT_EXPIRE_HOURS = _env_int("JWT_EXPIRE_HOURS", 24)
 
 # ---- 消融与扩展开关（PRD 11.3） ----
 ENABLE_SPARSE = True
-ENABLE_RERANK = True
-ENABLE_STATUS_FILTER = True
-ENABLE_IMAGE_CAPTION = True
-ENABLE_HYDE = os.getenv("ENABLE_HYDE", "false").strip().lower() == "true"
-ENABLE_WEB_SEARCH = os.getenv("ENABLE_WEB_SEARCH", "false").strip().lower() == "true"
+ENABLE_RERANK = _env_bool("ENABLE_RERANK", True)
+ENABLE_STATUS_FILTER = _env_bool("ENABLE_STATUS_FILTER", True)
+ENABLE_IMAGE_CAPTION = _env_bool("ENABLE_IMAGE_CAPTION", True)
+ENABLE_HYDE = _env_bool("ENABLE_HYDE", False)
+ENABLE_WEB_SEARCH = _env_bool("ENABLE_WEB_SEARCH", False)
 WEB_SEARCH_TOPK = 5
 ENABLE_ENTITY_FILTER = False
 ENABLE_ANSWER_CHECK = False

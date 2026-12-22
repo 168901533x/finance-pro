@@ -14,13 +14,13 @@ OPENAI_API_BASE = (
     os.getenv("OPENAI_API_BASE", "").strip()
     or "https://dashscope.aliyuncs.com/compatible-mode/v1"
 )
-LLM_MODEL = "qwen-plus"
-LLM_FAST_MODEL = "qwen-flash"
+LLM_MODEL = os.getenv("LLM_MODEL", "").strip() or "qwen-plus"
+LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL", "").strip() or "qwen-flash"
 VLM_MODEL = os.getenv("VLM_MODEL", "").strip() or "qwen3-vl-plus"
 # 重排模型：qwen3.7-text-rerank（gte-rerank 在当前百炼账号下返回 403 AccessDenied）
-RERANK_MODEL = "qwen3.7-text-rerank"
-LLM_TEMPERATURE = 0.1
-LLM_TIMEOUT_SEC = 30
+RERANK_MODEL = os.getenv("RERANK_MODEL", "").strip() or "qwen3.7-text-rerank"
+LLM_TEMPERATURE = base_config._env_float("LLM_TEMPERATURE", 0.1)
+LLM_TIMEOUT_SEC = base_config._env_int("LLM_TIMEOUT_SEC", 30)
 
 # ---- 本地 bge-m3 嵌入（PRD 6.5） ----
 BGE_M3_PATH = os.getenv("BGE_M3_PATH", "").strip()
