@@ -1,4 +1,4 @@
-"""n4 混合检索：MongoDB 有效 doc_id 时效过滤 + 本地 bge-m3 编码 + Milvus 稠密 / 稀疏 RRF 融合。"""
+"""n3a 混合检索（常开主路）：MongoDB 有效 doc_id 时效过滤 + 本地 bge-m3 编码 + Milvus 稠密/稀疏 RRF 融合。"""
 from __future__ import annotations
 
 import time
@@ -19,16 +19,13 @@ from tool.logger import get_logger
 
 logger = get_logger(__name__)
 
-NODE_NAME = "n4_hybrid_search"
+NODE_NAME = "n3a_hybrid_search"
 
 
 def run(state: QueryGraphState, config: RunnableConfig) -> dict:
-    """检索候选切片；失败时标记 error 并返回空候选（由图路由到 n10，不静默吞错）。
-
-    doc_type_hint 只记录不做硬过滤，避免误过滤拉低 Recall@5。
-    """
+    """检索候选切片写入 hybrid_chunks；失败时记 search_error（交由 n4 识别故障，不误判为无依据）。"""
     started = time.perf_counter()
-    notify_progress(config, NODE_NAME, "正在检索知识库")
+    notify_progress(config, NODE_NAME, "正在混合向量检索")
 
     query = state.get("rewritten_query") or state["original_query"]
     enable_sparse = get_setting(config, "ENABLE_SPARSE")
@@ -39,8 +36,8 @@ def run(state: QueryGraphState, config: RunnableConfig) -> dict:
         if enable_status_filter:
             effective_doc_ids = mongo_client.get_effective_doc_ids()
             if not effective_doc_ids:
-                logger.warning("MongoDB 中没有 status=effective 的文档，检索返回空")
-                return {"retrieved_chunks": [], **with_timing(state, NODE_NAME, started)}
+                logger.warning("MongoDB 中没有 status=effective 的文档，n3a 检索返回空")
+                return {"hybrid_chunks": [], "search_error": "", **with_timing(state, NODE_NAME, started)}
 
         dense_vec, sparse_vec = embedder.encode_query(query)
         chunks = milvus_client.hybrid_search(
@@ -52,13 +49,13 @@ def run(state: QueryGraphState, config: RunnableConfig) -> dict:
         )
     except Exception as exc:
         error = describe_error(exc)
-        logger.error("混合检索失败: %s", error)
-        return {"retrieved_chunks": [], "error": error, **with_timing(state, NODE_NAME, started)}
+        logger.error("n3a 混合检索失败: %s", error)
+        return {"hybrid_chunks": [], "search_error": error, **with_timing(state, NODE_NAME, started)}
 
     logger.info(
-        "n4 检索完成: %s，候选 %s 条，时效过滤=%s",
+        "n3a 混合检索完成: %s，候选 %s 条，时效过滤=%s",
         "稠密+稀疏 RRF" if enable_sparse else "纯稠密",
         len(chunks),
         "开" if enable_status_filter else "关",
     )
-    return {"retrieved_chunks": chunks, **with_timing(state, NODE_NAME, started)}
+    return {"hybrid_chunks": chunks, "search_error": "", **with_timing(state, NODE_NAME, started)}

@@ -16,7 +16,7 @@
 | v1.1 | 2026-12-21 | 补充:导入与问答链路逐节点规格、关键参数、数据模型、接口、Prompt 设计、评测方案、异常降级、配置清单 |
 | v1.2 | 2026-12-21 | 评审修订:① F4 实体与澄清降级 P1;② advice 改为纯拒答+引导话术消除路由矛盾;③ 时效过滤改用 MongoDB 有效 doc_id 列表+Milvus `doc_id in [...]`;④ `gte-rerank` 断崖绝对分差调为 0.15 并要求实测校准;⑤ F12 明确流式结束后仅在 final 附告警,不做重生成 |
 | v1.3 | 2026-12-21 | 新增:① MySQL + JWT 用户登录注册与角色分流(`user` 走问答,`admin` 可选导入或问答,后端强鉴权);② `chitchat` 独立 LangGraph 节点(`n2b_chitchat`),`qwen-flash` 自然流式闲聊,跳过检索;③ 保持轻量,MVP 基础设施移除 Neo4j 预留(仅留 L7 远期路线图) |
-| v1.3.1 | 2026-12-22 | 实现回填(不改需求,只对齐事实):① 重排模型实际为 `qwen3.7-text-rerank`(`gte-rerank` 在当前账号 403);② 导入图实现 7 节点(新增 `n2b_process_images` 多模态图表识别与 MinIO 上传,`n5` 实体提取为 P1 预留)、问答图实现 10 节点(`n3` 实体确认为 P1 预留),`fin_entities` / `entity_names` MVP 未建;③ 资料管理新增 Milvus 读时对账、向量缺失自动失效、三库联动彻底删除(含图片目录)、前端多文件批量导入及 `/api/images/{md5}/{name}` 图表代理(接口增至 13 个);④ MinIO 原文件路径改为 `raw/{file_md5}.{ext}`;⑤ 评测:实际执行 E1 / E3 / E4 / E5_no_status 四组,新增 RAGAS 五维补充评测(11.4);⑥ 新增 15.1 实测验收结果;⑦ 后续迭代补充 L9 / L10 |
+| v1.3.1 | 2026-12-22 | 实现回填(不改需求,只对齐事实):① 重排模型实际为 `qwen3.7-text-rerank`(`gte-rerank` 在当前账号 403);② 导入图实现 7 节点(新增 `n2b_process_images` 多模态图表识别与 MinIO 上传,`n5` 实体提取为 P1 预留);在线问答图精简重构为 6 大主阶段 / 8 节点文件(支持 `n3a` 混合检索 + `n3b` HyDE + `n3c` 博查联网动态并发扇出与跨路 RRF,`ENABLE_HYDE`/`ENABLE_WEB_SEARCH` 默认关闭,`n5` 补 8000 字预算控制),`fin_entities` / `entity_names` MVP 未建;③ 资料管理新增 Milvus 读时对账、向量缺失自动失效(60 秒宽限期)、三库联动彻底删除(含图片目录)、前端多文件批量导入及 `/api/images/{md5}/{name}` 图表代理(接口增至 13 个);④ MinIO 原文件路径改为 `raw/{file_md5}.{ext}`;⑤ 评测:实际执行 E1 / E3 / E4 / E5_no_status 四组,新增 RAGAS 五维补充评测(11.4);⑥ 新增 15.1 实测验收结果;⑦ 后续迭代补充 L9 / L10 |
 
 ---
 
@@ -154,7 +154,7 @@
 |---|---|---|
 | 用户层 | 登录页(`login.html`)、问答页(`chat.html`)、导入页(`import.html`) | HTML + fetch SSE + JWT |
 | 服务层 | FastAPI | 认证服务(`/api/auth/*`)、导入服务、问答服务、资料管理、健康检查 |
-| 编排层 | LangGraph | 导入图(实现 7 节点:含 `n2b` 图表识别与上传,`n5` 实体提取为 P1 预留)、问答图(编号 11 节点,MVP 实现 10 个,`n3` 实体确认为 P1 预留) |
+| 编排层 | LangGraph | 导入图(实现 7 节点:含 `n2b` 图表识别与上传,`n5` 实体提取为 P1 预留)、问答图(精简为 6 大阶段 / 8 节点文件:支持 `n3a/n3b/n3c` 动态并发扇出与跨路 RRF) |
 | 模型层 | Qwen LLM / VLM / Reranker(API),bge-m3(本地 GPU) | `qwen-flash` 负责改写/意图/自动分类/闲聊,`qwen3-vl-plus` 负责金融图表上下文摘要,`qwen-plus` 负责带引用生成 |
 | 数据层 | Milvus、MongoDB、MinIO、MySQL(虚拟机) | 实例独立命名强隔离 |
 | 观测层 | 日志、链路追踪、问答日志 | |
@@ -248,7 +248,7 @@
 
 ## 7. 在线问答链路(逐节点规格)
 
-**总流程**:提问 → ① 查询改写 → ② 意图分类 → [②b 闲聊回复(chitchat) | ③ 实体确认(P1) → ④ 混合检索 → ⑤ 重排序与截断 → ⑥ 置信度判断 → ⑦ 组装 Prompt → ⑧ 流式生成 → ⑨ 后校验与后处理] → ⑩ 持久化
+**总流程(v1.3.1 精简重构版,8 节点文件)**:提问 → `n1` 理解与路由(改写+意图) → [`n2` 独立闲聊 | 拒答直跳 `n6` | 动态并发召回(`n3a` 混合检索常开 ∥ `n3b` HyDE 默认关 ∥ `n3c` 博查联网默认关) → `n4` 跨路 RRF + 重排断崖 + 置信度闸门 → `n5` 字符预算 + 流式生成 + 引用/图表/风险后处理] → `n6` 持久化落库
 
 ### 7.1 节点规格
 
@@ -501,10 +501,10 @@
 | 实体 | ENTITY_MATCH_THRESHOLD | 0.75 |
 | 重排 | RERANK_MIN_KEEP / RERANK_MAX_KEEP / CLIFF_ABS / CLIFF_REL | 3 / 8 / 0.15 / 0.25 |
 | 拒答 | REFUSE_THRESHOLD | 0.3 |
-| 会话 | HISTORY_ROUNDS / CHITCHAT_HISTORY_ROUNDS | 5 / 3 |
+| 会话 | HISTORY_ROUNDS / CHITCHAT_HISTORY_ROUNDS / MAX_CONTEXT_CHARS | 5 / 3 / 8000 |
 | 认证 | JWT_SECRET / JWT_EXPIRE_HOURS / ADMIN_INIT_USER / ADMIN_INIT_PASSWORD | 见 `.env` / 24h |
 | 开关 | ENABLE_SPARSE / ENABLE_RERANK / ENABLE_STATUS_FILTER / ENABLE_IMAGE_CAPTION | 全部 true |
-| 开关(P1) | ENABLE_ENTITY_FILTER / ENABLE_ANSWER_CHECK | MVP 默认 false |
+| 开关(扩展/P1) | ENABLE_HYDE / ENABLE_WEB_SEARCH / ENABLE_ENTITY_FILTER / ENABLE_ANSWER_CHECK | 默认全部 false(联网配 `BOCHA_API_KEY`) |
 | 存储 | MILVUS_URL / MONGO_URL / MINIO_ENDPOINT / MYSQL_* | 见 `.env` |
 
 ## 15. 验收标准(MVP)

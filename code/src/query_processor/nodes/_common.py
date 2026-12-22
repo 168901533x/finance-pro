@@ -22,6 +22,8 @@ BOOL_SETTINGS: tuple[str, ...] = (
     "ENABLE_SPARSE",
     "ENABLE_RERANK",
     "ENABLE_STATUS_FILTER",
+    "ENABLE_HYDE",
+    "ENABLE_WEB_SEARCH",
     "ENABLE_ANSWER_CHECK",
 )
 FLOAT_SETTINGS: tuple[str, ...] = ("REFUSE_THRESHOLD",)
@@ -123,11 +125,9 @@ def emit_token(config: Optional[RunnableConfig], text: str) -> None:
 
 
 def with_timing(state: dict[str, Any], node: str, started: float) -> dict[str, Any]:
-    """把本节点耗时（ms）累加进 node_timings_ms，返回可并入节点结果的字典。"""
+    """返回本节点耗时（ms），由 QueryGraphState 的 _merge_timings reducer 自动合并。"""
     elapsed = int((time.perf_counter() - started) * 1000)
-    timings = dict(state.get("node_timings_ms") or {})
-    timings[node] = elapsed
-    return {"node_timings_ms": timings}
+    return {"node_timings_ms": {node: elapsed}}
 
 
 def parse_json_object(raw: str) -> dict[str, Any]:
