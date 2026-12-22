@@ -148,6 +148,17 @@ def update_document_status(doc_id: str, status: str) -> bool:
     return result.matched_count > 0
 
 
+def delete_document(doc_id: str) -> bool:
+    """按 doc_id 删除 documents 台账记录；不存在返回 False。"""
+    doc_id = _require_text(doc_id, "doc_id")
+    try:
+        result = _collection(DOCUMENTS_COLLECTION).delete_one({"doc_id": doc_id})
+    except Exception as exc:
+        raise DBError(f"删除 documents 失败 (doc_id={doc_id}): {exc}") from exc
+    logger.info("documents 已删除: doc_id=%s (删除=%s)", doc_id, result.deleted_count > 0)
+    return result.deleted_count > 0
+
+
 # ---------------- chat_history：多轮会话（按 user_id 强隔离） ----------------
 
 
