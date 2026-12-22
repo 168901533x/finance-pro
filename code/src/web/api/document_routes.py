@@ -1,4 +1,4 @@
-"""资料管理路由（仅 admin）：资料列表与上下线；状态只改 MongoDB documents，在线检索实时生效。"""
+"""资料管理路由（仅 admin）：资料列表（含 Milvus 实时对账）、上下线与三库联动彻底删除。"""
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -7,11 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo.errors import PyMongoError
 
 from config.mongo_config import DOCUMENTS_COLLECTION
-from db import mongo_client
+from db import milvus_client, minio_client, mongo_client
 from tool.constants import DOC_STATUS_VALUES, DOC_TYPE_VALUES
 from tool.exceptions import ConfigError, DBError
 from tool.logger import get_logger
-from web.api._common import service_unavailable
+from web.api._common import redact_error, service_unavailable
 from web.api.auth_deps import require_admin
 from web.api.schemas import UpdateDocStatusRequest
 
@@ -26,11 +26,14 @@ _LIST_FIELDS = (
 )
 
 
-def _serialize(doc: dict) -> dict[str, Any]:
-    """只保留前端需要的字段，created_at 转 ISO 字符串。"""
+def _serialize(doc: dict, milvus_count: Optional[int] = None) -> dict[str, Any]:
+    """只保留前端需要的字段，补充 Milvus 实时切片数与一致性标记。"""
     item = {field: doc.get(field) for field in _LIST_FIELDS}
     created_at = item.get("created_at")
     item["created_at"] = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or "")
+    expected = int(item.get("chunk_count") or 0)
+    item["milvus_chunk_count"] = milvus_count
+    item["vector_synced"] = None if milvus_count is None else (milvus_count == expected)
     return item
 
 
@@ -50,7 +53,7 @@ def list_documents(
     status: Optional[str] = Query(None, description="状态：effective / expired"),
     current_user: dict = Depends(require_admin),
 ) -> dict:
-    """按 doc_type / status 可选筛选，返回 {"total", "items"}。"""
+    """按 doc_type / status 可选筛选，并实时核对 Milvus 实际切片数，返回 {"total", "milvus_ok", "items"}。"""
     filters: dict[str, Any] = {}
     doc_type = _check_filter("doc_type", doc_type, DOC_TYPE_VALUES)
     status = _check_filter("status", status, DOC_STATUS_VALUES)
@@ -64,10 +67,47 @@ def list_documents(
             .find(filters, {"_id": 0, **{field: 1 for field in _LIST_FIELDS}})
             .sort("created_at", -1)
         )
-        items = [_serialize(doc) for doc in cursor]
+        raw_docs = list(cursor)
     except _DB_ERRORS as exc:
         raise service_unavailable(exc, "MongoDB") from exc
-    return {"total": len(items), "items": items}
+
+    doc_ids = [d["doc_id"] for d in raw_docs if d.get("doc_id")]
+    milvus_counts: Optional[dict[str, int]] = None
+    milvus_ok = True
+    if doc_ids:
+        try:
+            milvus_counts = milvus_client.count_chunks_by_doc_ids(doc_ids)
+        except (DBError, ConfigError) as exc:
+            milvus_ok = False
+            logger.warning("台账实时对账失败（Milvus 暂不可达）: %s", redact_error(exc))
+
+    # 读时自愈：已完成导入的文档若在 Milvus 中切片数为 0，自动将状态置为 expired，避免在线检索空跑
+    if milvus_counts is not None:
+        auto_expired: list[str] = []
+        for doc in raw_docs:
+            did = doc.get("doc_id", "")
+            if (
+                did
+                and doc.get("import_status") == "done"
+                and doc.get("status") == "effective"
+                and milvus_counts.get(did, 0) == 0
+            ):
+                try:
+                    mongo_client.update_document_status(did, "expired")
+                    doc["status"] = "expired"
+                    auto_expired.append(did)
+                except _DB_ERRORS as exc:
+                    logger.warning("自动下线向量缺失文档失败 (doc_id=%s): %s", did, redact_error(exc))
+        if auto_expired:
+            logger.info("已自动将 %s 份向量缺失文档置为失效: %s", len(auto_expired), auto_expired)
+            if status == "effective":
+                raw_docs = [d for d in raw_docs if d.get("status") == "effective"]
+
+    items = [
+        _serialize(doc, None if milvus_counts is None else milvus_counts.get(doc.get("doc_id", ""), 0))
+        for doc in raw_docs
+    ]
+    return {"total": len(items), "milvus_ok": milvus_ok, "items": items}
 
 
 @router.patch("/{doc_id}/status")
@@ -77,6 +117,14 @@ def update_document_status(
     current_user: dict = Depends(require_admin),
 ) -> dict:
     """上下线资料：仅更新 MongoDB documents.status，不重写 Milvus 向量；文档不存在返回 404。"""
+    if payload.status == "effective":
+        try:
+            counts = milvus_client.count_chunks_by_doc_ids([doc_id])
+        except (DBError, ConfigError) as exc:
+            raise service_unavailable(exc, "Milvus") from exc
+        if counts.get(doc_id, 0) == 0:
+            raise HTTPException(status_code=400, detail="该资料在 Milvus 中无向量切片，请重新导入后再上线")
+
     try:
         updated = mongo_client.update_document_status(doc_id, payload.status)
         doc = (
@@ -90,3 +138,63 @@ def update_document_status(
         raise HTTPException(status_code=404, detail="资料不存在")
     logger.info("资料状态已更新: doc_id=%s -> %s（操作人 %s）", doc_id, payload.status, current_user["username"])
     return _serialize(doc)
+
+
+@router.delete("/{doc_id}")
+def delete_document(
+    doc_id: str,
+    current_user: dict = Depends(require_admin),
+) -> dict:
+    """彻底删除资料：联动删除 Milvus 向量切片 → MongoDB 台账记录 → MinIO 原始/解析文件。"""
+    try:
+        doc = mongo_client.get_db()[DOCUMENTS_COLLECTION].find_one({"doc_id": doc_id}, {"_id": 0})
+    except _DB_ERRORS as exc:
+        raise service_unavailable(exc, "MongoDB") from exc
+    if doc is None:
+        raise HTTPException(status_code=404, detail="资料不存在")
+
+    # 先删 Milvus，确保失败时不残留孤儿向量
+    try:
+        deleted_chunks = milvus_client.delete_by_doc_id(doc_id)
+    except (DBError, ConfigError) as exc:
+        raise service_unavailable(exc, "Milvus") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    try:
+        mongo_client.delete_document(doc_id)
+    except _DB_ERRORS as exc:
+        raise service_unavailable(exc, "MongoDB") from exc
+
+    # MinIO 清理按最佳努力执行，不阻塞已完成的删除
+    minio_keys: list[str] = []
+    if doc.get("minio_key"):
+        minio_keys.append(str(doc["minio_key"]))
+    file_md5 = doc.get("file_md5") or doc_id
+    if file_md5:
+        md_key = f"md/{file_md5}.md"
+        if md_key not in minio_keys:
+            minio_keys.append(md_key)
+
+    deleted_minio_keys: list[str] = []
+    for key in minio_keys:
+        try:
+            if minio_client.delete_object(key):
+                deleted_minio_keys.append(key)
+        except Exception as exc:
+            logger.warning("清理 MinIO 对象失败 (%s): %s", key, redact_error(exc))
+
+    logger.info(
+        "资料已彻底删除: doc_id=%s, title=%s, milvus_chunks=%s, minio=%s（操作人 %s）",
+        doc_id,
+        doc.get("file_title") or "",
+        deleted_chunks,
+        deleted_minio_keys,
+        current_user["username"],
+    )
+    return {
+        "doc_id": doc_id,
+        "deleted": True,
+        "deleted_chunks": deleted_chunks,
+        "deleted_minio_keys": deleted_minio_keys,
+    }

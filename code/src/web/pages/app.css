@@ -1474,6 +1474,22 @@ td.nowrap { white-space: nowrap; }
   border: 1px solid rgba(255, 255, 255, 0.85);
   color: var(--text-secondary);
 }
+.sync-pill.warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+.action-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .empty-row { padding: 32px; color: var(--muted); text-align: center; }
 
 @media (max-width: 920px) {

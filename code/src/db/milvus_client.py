@@ -224,6 +224,52 @@ def delete_by_file_md5(file_md5: str) -> int:
     return count
 
 
+def delete_by_doc_id(doc_id: str) -> int:
+    """按 doc_id 删除该文档在 Milvus 中的全部切片，返回删除条数；集合不存在时返回 0。"""
+    if not isinstance(doc_id, str) or not _SAFE_ID_RE.match(doc_id):
+        raise ValueError(f"doc_id 含非法字符: {doc_id!r}")
+    client = get_client()
+    try:
+        if not client.has_collection(CHUNKS_COLLECTION):
+            logger.info("Milvus 集合 %s 不存在，跳过按 doc_id=%s 删除", CHUNKS_COLLECTION, doc_id)
+            return 0
+        result = client.delete(
+            collection_name=CHUNKS_COLLECTION,
+            filter=f'doc_id == "{doc_id}"',
+        )
+    except Exception as exc:
+        raise DBError(f"按 doc_id 删除 Milvus 切片失败 (doc_id={doc_id}): {exc}") from exc
+    count = int(result.get("delete_count", result.get("delete_cnt", 0)))
+    logger.info("Milvus 按 doc_id=%s 删除切片 %s 条", doc_id, count)
+    return count
+
+
+def count_chunks_by_doc_ids(doc_ids: Sequence[str]) -> dict[str, int]:
+    """实时统计指定 doc_id 列表在 Milvus 中各自实际存在的切片数，供台账对账。"""
+    unique_ids = list(dict.fromkeys(str(d) for d in doc_ids if d))
+    if not unique_ids:
+        return {}
+    counts = {doc_id: 0 for doc_id in unique_ids}
+    client = get_client()
+    try:
+        if not client.has_collection(CHUNKS_COLLECTION):
+            return counts
+        expr = f"doc_id in {_quote_list(unique_ids, 'doc_id')}"
+        rows = client.query(
+            collection_name=CHUNKS_COLLECTION,
+            filter=expr,
+            output_fields=["doc_id"],
+            limit=16384,
+        )
+    except Exception as exc:
+        raise DBError(f"查询 Milvus 切片数量失败: {exc}") from exc
+    for row in rows or []:
+        did = row.get("doc_id")
+        if did in counts:
+            counts[did] += 1
+    return counts
+
+
 def _quote_list(values: Sequence[str], label: str) -> str:
     for v in values:
         if not isinstance(v, str) or not _SAFE_ID_RE.match(v):

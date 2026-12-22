@@ -78,7 +78,10 @@
     var chunks = 0;
     items.forEach(function (doc) {
       if (doc.status === 'expired') { expired += 1; } else { effective += 1; }
-      chunks += Number(doc.chunk_count || 0);
+      var actual = typeof doc.milvus_chunk_count === 'number'
+        ? doc.milvus_chunk_count
+        : Number(doc.chunk_count || 0);
+      chunks += actual;
     });
     statTotal.textContent = String(items.length);
     statEffective.textContent = String(effective);
@@ -187,6 +190,36 @@
     }
   }
 
+  async function deleteDoc(doc, button) {
+    var title = doc.file_title || doc.doc_id || '该资料';
+    if (!window.confirm('确认彻底删除「' + title + '」？\n将同步删除 Milvus 向量切片、MongoDB 台账记录与 MinIO 文件，删除后不可恢复。')) {
+      return;
+    }
+    button.disabled = true;
+    docsMessage.hidden = true;
+    try {
+      var res = await Auth.fetch('/api/documents/' + encodeURIComponent(doc.doc_id), {
+        method: 'DELETE'
+      });
+      if (res.status === 401) { Auth.clear(); location.replace('login.html'); return; }
+      if (!res.ok) {
+        setMessage(docsMessage, await KB.readError(res), true);
+        button.disabled = false;
+        return;
+      }
+      var result = await res.json();
+      await Promise.all([loadDocuments(), loadStats()]);
+      setMessage(
+        docsMessage,
+        '已彻底删除「' + title + '」（同步清理 Milvus 切片 ' + (result.deleted_chunks || 0) + ' 条）',
+        false
+      );
+    } catch (err) {
+      setMessage(docsMessage, '网络异常，删除失败', true);
+      button.disabled = false;
+    }
+  }
+
   function renderDocuments(items) {
     docsBody.textContent = '';
     if (!items.length) {
@@ -215,18 +248,44 @@
       statusCell.appendChild(pill);
       row.appendChild(statusCell);
 
-      row.appendChild(el('td', 'nowrap', String(doc.chunk_count === undefined ? 0 : doc.chunk_count)));
+      var expectedChunks = Number(doc.chunk_count || 0);
+      var milvusChunks = doc.milvus_chunk_count;
+      var chunkCell = el('td', 'nowrap');
+      if (doc.vector_synced === false) {
+        var label = milvusChunks === 0
+          ? '向量缺失 (0/' + expectedChunks + ')'
+          : '切片偏差 (' + milvusChunks + '/' + expectedChunks + ')';
+        var warn = el('span', 'sync-pill warn', label);
+        warn.title = 'Milvus 实际切片数（' + milvusChunks + '）与台账记录（' + expectedChunks + '）不一致，请重新导入或彻底删除';
+        chunkCell.appendChild(warn);
+      } else if (milvusChunks === null || milvusChunks === undefined) {
+        chunkCell.textContent = String(expectedChunks) + '（未对账）';
+      } else {
+        chunkCell.textContent = String(milvusChunks);
+      }
+      row.appendChild(chunkCell);
 
       var importCell = el('td', 'nowrap');
       var rawImport = doc.import_status || '—';
       importCell.appendChild(el('span', 'import-pill', IMPORT_STATUS_LABELS[rawImport] || rawImport));
       row.appendChild(importCell);
 
-      var actionCell = el('td', 'nowrap');
-      var button = el('button', 'btn btn-sm ' + (expired ? 'btn-outline' : 'btn-danger'), expired ? '恢复上线' : '下线');
-      button.type = 'button';
-      button.addEventListener('click', function () { toggleStatus(doc, button); });
-      actionCell.appendChild(button);
+      var actionCell = el('td', 'nowrap action-cell');
+      var vectorMissing = doc.vector_synced === false && milvusChunks === 0;
+      var toggleBtn = el('button', 'btn btn-sm ' + (expired ? 'btn-outline' : 'btn-ghost'), expired ? '恢复上线' : '下线');
+      toggleBtn.type = 'button';
+      if (expired && vectorMissing) {
+        toggleBtn.disabled = true;
+        toggleBtn.title = 'Milvus 向量已缺失，请重新导入后再上线';
+      } else {
+        toggleBtn.addEventListener('click', function () { toggleStatus(doc, toggleBtn); });
+      }
+      actionCell.appendChild(toggleBtn);
+
+      var delBtn = el('button', 'btn btn-sm btn-danger', '彻底删除');
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', function () { deleteDoc(doc, delBtn); });
+      actionCell.appendChild(delBtn);
       row.appendChild(actionCell);
 
       docsBody.appendChild(row);

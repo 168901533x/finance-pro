@@ -98,3 +98,18 @@ def upload_text(object_key: str, text: str, content_type: str = "text/markdown; 
         raise DBError(f"上传 MinIO 文本失败 ({object_key}): {exc}") from exc
     logger.info("MinIO 已上传文本: %s (%s bytes)", object_key, len(data))
     return object_key
+
+
+def delete_object(object_key: str, bucket_name: str = minio_config.BUCKET_NAME) -> bool:
+    """删除 MinIO 中的指定对象；桶或对象不存在时幂等返回 False。"""
+    if not object_key:
+        return False
+    client = get_client()
+    try:
+        if not client.bucket_exists(bucket_name):
+            return False
+        client.remove_object(bucket_name, object_key)
+    except Exception as exc:
+        raise DBError(f"删除 MinIO 对象失败 ({object_key}): {exc}") from exc
+    logger.info("MinIO 已删除对象: %s", object_key)
+    return True
