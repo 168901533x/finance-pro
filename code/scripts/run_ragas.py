@@ -56,6 +56,8 @@ E4_OVERRIDES: dict[str, bool] = {
     "ENABLE_SPARSE": True,
     "ENABLE_RERANK": True,
     "ENABLE_STATUS_FILTER": True,
+    "ENABLE_HYDE": False,
+    "ENABLE_WEB_SEARCH": False,
 }
 
 RAGAS_METRICS: tuple[str, ...] = (
@@ -302,8 +304,8 @@ def _generate_report(
     lines.append("")
     lines.append("## 一、评测配置与口径")
     lines.append("")
-    lines.append("- 被测链路：E4 完整版（`ENABLE_SPARSE=True`、`ENABLE_RERANK=True`、`ENABLE_STATUS_FILTER=True`），其余开关取 `config.base_config` 默认值。")
-    lines.append("- 题目范围：`03-评测/eval_dataset.json` 中有库内答案的 5 类题型（fact / policy / risk / compare / multi_turn），共 19 题；拒答题与闲聊题不参与 RAGAS 评测。")
+    lines.append("- 被测链路：E4 完整版（`ENABLE_SPARSE=True`、`ENABLE_RERANK=True`、`ENABLE_STATUS_FILTER=True`、`ENABLE_HYDE=False`、`ENABLE_WEB_SEARCH=False`），其余开关取 `config.base_config` 默认值。")
+    lines.append(f"- 题目范围：`03-评测/eval_dataset.json` 中有库内答案的 5 类题型（fact / policy / risk / compare / multi_turn），共 {n} 题；拒答题与闲聊题不参与 RAGAS 评测。")
     lines.append("- 字段构造：`question`（题目）、`answer`（`final_answer`）、`contexts`（重排后切片正文列表）、`ground_truth`（`key_points` 拼接）。")
     lines.append("- RAGAS 五大指标：`faithfulness`、`answer_relevancy`、`answer_correctness`、`context_precision`、`context_recall`（ragas 0.4.4）。")
     lines.append("- 并发与重试：`RunConfig(max_workers=2, timeout=120, max_retries=3)`，`raise_exceptions=False`。")

@@ -468,5 +468,40 @@
     "should_refuse": false,
     "expected_intent": "fact",
     "is_mixed_advice": false
-  }
+  },
+{
+  "id": "Q33",
+  "type": "fact",
+  "question": "天弘沪深300ETF自2019年至2024年每年的净值增长率分别是多少？",
+  "history": [],
+  "gold_docs": ["天弘沪深300ETF_产品资料概要"],
+  "gold_section": "（三）自基金合同生效以来／最近十年（孰短）基金每年的净值增长率及与同期业绩比较基准的比较图",
+  "key_points": [
+    "2019年净值增长率为2.86%",
+    "2020年净值增长率为30.60%",
+    "2021年净值增长率为-3.45%",
+    "2022年净值增长率为-20.11%",
+    "2023年净值增长率为-9.41%",
+    "2024年净值增长率为17.49%"
+  ],
+  "should_refuse": false,
+  "expected_intent": "fact",
+  "is_mixed_advice": false
+},
+{
+  "id": "Q34",
+  "type": "fact",
+  "question": "华夏沪深300指数增强Y截至2024年3月31日的投资组合资产配置占比分别是多少？",
+  "history": [],
+  "gold_docs": ["华夏沪深300指数增强Y_产品资料概要"],
+  "gold_section": "投资组合资产配置图表",
+  "key_points": [
+    "权益投资占比93.31%",
+    "银行存款和结算备付金合计占比6.43%",
+    "其他资产占比0.26%"
+  ],
+  "should_refuse": false,
+  "expected_intent": "fact",
+  "is_mixed_advice": false
+}
 ]
