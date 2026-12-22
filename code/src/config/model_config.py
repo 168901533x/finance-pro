@@ -32,3 +32,7 @@ EMBED_MAX_LENGTH = 1024
 # ---- MinerU PDF 解析 ----
 MINERU_API_TOKEN = os.getenv("MINERU_API_TOKEN", "").strip()
 MINERU_BASE_URL = os.getenv("MINERU_BASE_URL", "").strip() or "https://mineru.net/api/v4"
+
+# ---- 博查联网搜索（默认关闭，ENABLE_WEB_SEARCH=true 时启用） ----
+BOCHA_API_KEY = os.getenv("BOCHA_API_KEY", "").strip()
+BOCHA_SEARCH_URL = os.getenv("BOCHA_SEARCH_URL", "").strip() or "https://api.bochaai.com/v1/web-search"

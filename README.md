@@ -5,7 +5,7 @@
 ## 核心特性
 
 - **离线导入图（LangGraph，7 个已实现节点）**：MinerU(PDF) / python-docx(DOCX) / 直读(MD、TXT) 提取正文与图片 → `n2b_process_images`（过滤小图标/Logo、上传 MinIO、规范 `/api/images/` 链接、结合文档标题+章节+前后300字上下文调 `qwen3-vl-plus` 生成图表摘要）→ `qwen-flash` 自动判定 `doc_type` 与 `status / effective_date / source_org` → 4 套差异化切分（`embed_text` 自动剥离 URL 噪音）→ 本地 `bge-m3` 稠密+稀疏双向量 → 按 `file_md5` 幂等写入 Milvus（15 份混放资料自动分类 **15/15**，127 条切片）。
-- **在线问答图（LangGraph，10 个已实现节点 + 3 处条件路由）**：多轮改写 → 规则优先 + LLM 意图分类（`fact / advice / out_of_scope / chitchat`）→ `n2b_chitchat` 独立闲聊 / 合规拒答 / MongoDB 有效 `doc_id` 过滤 + Milvus 混合检索（稠密+稀疏+RRF）→ `qwen3.7-text-rerank` 精排 + 断崖截断 → 低置信度拒答 → `qwen-plus` 强制 `[n]` 引用流式生成。
+- **在线问答图（LangGraph，6 大主阶段 / 8 节点文件，支持动态并发扇出）**：`n1` 多轮改写与规则优先意图路由（`fact / advice / out_of_scope / chitchat`）→ `n2` 独立流式闲聊 / 合规拒答短路 / 动态并发三路召回（`n3a` 有效 `doc_id` 混合检索常开 + `n3b` HyDE 开关默认关 + `n3c` 博查联网搜索开关默认关）→ `n4` 跨路 RRF 融合 + `qwen3.7-text-rerank` 断崖截断 + 低置信度拒答闸门 → `n5` 8000 字预算控制 + `qwen-plus` 强制 `[n]` 引用流式生成与图表/风险后处理 → `n6` 持久化落库。
 - **登录与角色隔离**：MySQL `users` + JWT(HS256) + PBKDF2-SHA256 加盐哈希；`user` 只能问答且会话按 `user_id` 隔离（越权 `403`），`admin` 可进入知识库管理页。
 - **知识库管理页（仅 admin）**：多文件批量上传（串行队列 + SSE 实时进度）、资料台账（**读时与 Milvus 实时对账**，向量缺失自动置为失效）、下线 / 恢复上线、**彻底删除（Milvus → MongoDB → MinIO 三库联动）**。
 - **双轨评测**：自建 9 类 32 题 + E1/E3/E4/E5 消融；RAGAS 五维（faithfulness / answer_relevancy / answer_correctness / context_precision / context_recall）。
@@ -26,7 +26,7 @@
 
 ## 技术栈
 
-FastAPI + fetch SSE + JWT · LangGraph · Qwen（`qwen-plus` 生成 / `qwen-flash` 改写、意图、分类、闲聊、判分 / `qwen3-vl-plus` 图表识别 / `qwen3.7-text-rerank` 重排）· `bge-m3` 本地 GPU 双向量 · MinerU · Milvus / MongoDB / MinIO / MySQL（虚拟机 Docker）· RAGAS 0.4.4
+FastAPI + fetch SSE + JWT · LangGraph · Qwen（`qwen-plus` 生成 / `qwen-flash` 改写、意图、分类、闲聊、HyDE、判分 / `qwen3-vl-plus` 图表识别 / `qwen3.7-text-rerank` 重排）· `bge-m3` 本地 GPU 双向量 · MinerU · 博查联网搜索（默认关）· Milvus / MongoDB / MinIO / MySQL（虚拟机 Docker）· RAGAS 0.4.4
 
 ## 目录结构
 
@@ -94,5 +94,5 @@ python code/scripts/run_ragas.py               # RAGAS 五维评测（E4，19 �
 ## 设计取舍（简述）
 
 - **模块化单体**：导入与问答共用一个 FastAPI 进程，原因是共享同一份本地 `bge-m3` 显存、同源免跨域、部署轻量；代码层已按 `import_processor` / `query_processor` / 路由解耦，需要时可平滑拆分。
-- **MVP 不做**：实体提取与澄清追问（F4，P1）、数字后校验重生成（F12，P1）、Neo4j / Graph-RAG（L7）、联网搜索与 HyDE（默认关闭）。
+- **MVP 不做**：实体提取与澄清追问（F4，P1）、数字后校验重生成（F12，P1）、Neo4j / Graph-RAG（L7）；HyDE 与博查联网搜索已内置为 LangGraph 动态并发节点，通过 `.env` 开关默认关闭以保障金融封闭库合规与低延迟。
 - **已知局限**：文档级 `effective_date` 与条款级日期可能不一致（评测 Q32）；意图路由对“风险科普 vs 投资建议”的边界偶有误判（RAGAS 中 Q12）。详见 PRD 3.2 后续迭代。

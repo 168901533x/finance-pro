@@ -134,36 +134,61 @@ _ANSWER_SYSTEM_PROMPT = """你是金融知识库问答助手。请严格依据�
 直接输出回答正文，不要复述【参考资料】原文，不要使用 Markdown 标题。"""
 
 
-def _format_chunks(chunks: list[dict]) -> str:
-    """把切片按 [1]...[n] 编号，并附上文件名、章节、生效日期与资料类型。"""
+def _format_chunks(chunks: list[dict], max_chars: int = 8000) -> str:
+    """把切片按 [1]...[n] 编号并控制字符总预算，防止超长切片撑爆上下文窗口。"""
     blocks: list[str] = []
+    used = 0
     for i, chunk in enumerate(chunks, start=1):
         effective_date = str(chunk.get("effective_date") or "").strip() or "未标注"
         section_path = str(chunk.get("section_path") or "").strip() or "未标注"
-        blocks.append(
+        header = (
             f"[{i}] 文件：{chunk.get('file_title') or '未知'}｜章节：{section_path}"
             f"｜生效日期：{effective_date}｜类型：{chunk.get('doc_type') or 'other'}\n"
-            f"{str(chunk.get('content') or '').strip()}"
         )
+        body = str(chunk.get("content") or "").strip()
+        block = header + body
+        if max_chars > 0 and used + len(block) > max_chars:
+            remaining = max_chars - used - len(header)
+            if blocks and remaining < 120:
+                break
+            if remaining > 0:
+                block = header + body[:remaining] + "…"
+        blocks.append(block)
+        used += len(block) + 2
     return "\n\n".join(blocks) if blocks else "（无）"
 
 
-def build_answer_messages(rewritten_query: str, chunks: list[dict], history: list[dict]) -> list[dict]:
-    """构造带引用答案生成的消息列表（qwen-plus，流式）。
-
-    :param rewritten_query: 改写后的标准问题
-    :param chunks: 精排截断后的切片，顺序即引用编号 [1]...[n]
-    :param history: 历史对话
-    :return: [{"role": "system", ...}, {"role": "user", ...}]
-    """
+def build_answer_messages(
+    rewritten_query: str,
+    chunks: list[dict],
+    history: list[dict],
+    max_context_chars: int = 8000,
+) -> list[dict]:
+    """构造带引用答案生成的消息列表（qwen-plus，流式，带参考资料字符预算控制）。"""
     return [
         {"role": "system", "content": _ANSWER_SYSTEM_PROMPT},
         {
             "role": "user",
             "content": (
-                f"【参考资料】\n{_format_chunks(chunks)}\n\n"
+                f"【参考资料】\n{_format_chunks(chunks, max_chars=max_context_chars)}\n\n"
                 f"【历史对话】\n{_format_history(history)}\n\n"
                 f"【用户问题】\n{rewritten_query}"
             ),
         },
+    ]
+
+
+_HYDE_SYSTEM_PROMPT = """你是金融知识库检索增强助手。请针对用户问题，写一段 120~220 字的规范金融知识摘要作为“假设性参考文档”，用于语义检索召回相似的真实资料。
+
+要求：
+1. 使用正式金融术语与常见条款表述风格，覆盖问题涉及的核心概念与维度；
+2. 不要编造具体基金代码或不存在的法规文号，不确定具体数字时用概括性表述；
+3. 直接输出正文一段话，不要加标题或客套语。"""
+
+
+def build_hyde_messages(query: str) -> list[dict]:
+    """构造 HyDE 假设性文档生成的消息列表（qwen-flash）。"""
+    return [
+        {"role": "system", "content": _HYDE_SYSTEM_PROMPT},
+        {"role": "user", "content": f"用户问题：{query}"},
     ]

@@ -1,4 +1,4 @@
-"""n2b 闲聊回复：独立节点，完全跳过检索，用 qwen-flash 流式生成礼貌寒暄。"""
+"""n2 闲聊回复：独立节点，完全跳过检索，用 qwen-flash 流式生成礼貌寒暄。"""
 from __future__ import annotations
 
 import time
@@ -20,7 +20,7 @@ from tool.logger import get_logger
 
 logger = get_logger(__name__)
 
-NODE_NAME = "n2b_chitchat"
+NODE_NAME = "n2_chitchat"
 
 
 def run(state: QueryGraphState, config: RunnableConfig) -> dict:
@@ -28,8 +28,7 @@ def run(state: QueryGraphState, config: RunnableConfig) -> dict:
     started = time.perf_counter()
     notify_progress(config, NODE_NAME, "正在回复")
 
-    history = state.get("history") or []
-    history = history[-base_config.CHITCHAT_HISTORY_ROUNDS * 2:]
+    history = (state.get("history") or [])[-base_config.CHITCHAT_HISTORY_ROUNDS * 2:]
 
     parts: list[str] = []
     error = ""
@@ -45,13 +44,15 @@ def run(state: QueryGraphState, config: RunnableConfig) -> dict:
     answer = "".join(parts)
     update: dict = {"citations": [], "is_refused": False, "refuse_reason": ""}
     if answer.strip():
+        update["raw_answer"] = answer
         update["final_answer"] = answer
         if error:
-            # 生成中断：保留已推送的部分，并把中断原因标记到 error
             update["error"] = error
     else:
         logger.warning("闲聊未生成有效内容，降级为固定问候语")
+        update["raw_answer"] = CHITCHAT_FALLBACK_TEXT
         update["final_answer"] = CHITCHAT_FALLBACK_TEXT
         emit_token(config, CHITCHAT_FALLBACK_TEXT)
-    logger.info("n2b 闲聊回复完成: %s 字", len(update["final_answer"]))
+
+    logger.info("n2 闲聊回复完成: %s 字", len(update["final_answer"]))
     return {**update, **with_timing(state, NODE_NAME, started)}

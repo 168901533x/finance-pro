@@ -1,4 +1,4 @@
-"""n10 持久化：把本轮对话写入 chat_history、把完整追踪记录写入 qa_logs；写库失败只记日志，不阻塞问答。"""
+"""n6 持久化：把本轮对话写入 chat_history、把完整追踪记录写入 qa_logs；写库失败只记日志，不阻塞问答。"""
 from __future__ import annotations
 
 import time
@@ -19,13 +19,12 @@ from tool.logger import get_logger
 
 logger = get_logger(__name__)
 
-NODE_NAME = "n10_persist_log"
+NODE_NAME = "n6_persist_log"
 
 SUMMARY_FIELDS: tuple[str, ...] = ("chunk_id", "doc_id", "file_title", "section_path", "doc_type", "score")
 
 
 def _summarize(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """召回 / 重排切片摘要：只留定位与打分字段，不复制正文。"""
     summary: list[dict[str, Any]] = []
     for chunk in chunks or []:
         item = {field: chunk.get(field) for field in SUMMARY_FIELDS}
@@ -36,7 +35,6 @@ def _summarize(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _total_latency_ms(config: RunnableConfig, timings: dict[str, int]) -> int:
-    """优先用 run_query 传入的起始时刻算端到端耗时；缺失时退化为各节点耗时之和。"""
     started_at = configurable(config).get("_started_at")
     if isinstance(started_at, (int, float)):
         return int((time.perf_counter() - started_at) * 1000)
@@ -44,7 +42,6 @@ def _total_latency_ms(config: RunnableConfig, timings: dict[str, int]) -> int:
 
 
 def _save_history(state: QueryGraphState) -> None:
-    """写入本轮 user / assistant 两条会话记录（按 user_id + session_id 隔离）。"""
     final_answer = str(state.get("final_answer") or "").strip()
     if not final_answer:
         logger.warning("final_answer 为空，跳过写入 chat_history")
@@ -64,7 +61,6 @@ def _save_history(state: QueryGraphState) -> None:
 
 
 def _save_log(state: QueryGraphState, config: RunnableConfig, timings: dict[str, int]) -> None:
-    """写入 qa_logs 完整追踪记录。"""
     mongo_client.save_qa_log(
         {
             "trace_id": state.get("trace_id"),
@@ -74,6 +70,7 @@ def _save_log(state: QueryGraphState, config: RunnableConfig, timings: dict[str,
             "rewritten_query": state.get("rewritten_query") or "",
             "intent": state.get("intent") or "",
             "doc_type_hint": state.get("doc_type_hint") or [],
+            "hyde_doc": state.get("hyde_doc") or "",
             "retrieved": _summarize(state.get("retrieved_chunks") or []),
             "reranked": _summarize(state.get("reranked_chunks") or []),
             "top1_score": float(state.get("top1_score") or 0.0),
@@ -98,16 +95,16 @@ def run(state: QueryGraphState, config: RunnableConfig) -> dict:
 
     timing = with_timing(state, NODE_NAME, started)
     if not configurable(config).get("persist", True):
-        logger.info("n10 persist=False，跳过写库")
+        logger.info("n6 persist=False，跳过写库")
         return timing
 
-    timings: dict[str, int] = timing["node_timings_ms"]
+    all_timings = {**(state.get("node_timings_ms") or {}), **timing["node_timings_ms"]}
     try:
         _save_history(state)
     except Exception as exc:
         logger.error("写入 chat_history 失败（不影响回答）: %s", describe_error(exc))
     try:
-        _save_log(state, config, timings)
+        _save_log(state, config, all_timings)
     except Exception as exc:
         logger.error("写入 qa_logs 失败（不影响回答）: %s", describe_error(exc))
     return timing

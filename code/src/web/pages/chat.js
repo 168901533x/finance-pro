@@ -7,28 +7,24 @@
   var el = KB.el;
 
   var NODE_PROGRESS = {
-    n1_query_rewrite: 10,
-    n2_intent_classify: 20,
-    n2b_chitchat: 60,
-    n4_hybrid_search: 40,
-    n5_rerank_cutoff: 55,
-    n6_confidence_gate: 65,
-    n7_build_prompt: 70,
-    n8_generate_answer: 85,
-    n9_post_check: 95,
-    n10_persist_log: 100
+    n1_understand_route: 18,
+    n2_chitchat: 65,
+    n3a_hybrid_search: 42,
+    n3b_hyde_search: 46,
+    n3c_web_search: 48,
+    n4_fuse_rerank_gate: 65,
+    n5_generate_output: 88,
+    n6_persist_log: 100
   };
   var NODE_LABELS = {
-    n1_query_rewrite: '理解上下文',
-    n2_intent_classify: '识别合规意图',
-    n2b_chitchat: '回复中',
-    n4_hybrid_search: '混合向量检索',
-    n5_rerank_cutoff: '精排重排序',
-    n6_confidence_gate: '核验依据置信度',
-    n7_build_prompt: '整理权威资料',
-    n8_generate_answer: '生成带引用回答',
-    n9_post_check: '核对引用与合规',
-    n10_persist_log: '归档会话记录'
+    n1_understand_route: '理解上下文与合规路由',
+    n2_chitchat: '回复中',
+    n3a_hybrid_search: '混合向量检索',
+    n3b_hyde_search: 'HyDE 假设检索',
+    n3c_web_search: '博查联网搜索',
+    n4_fuse_rerank_gate: '融合精排与依据核验',
+    n5_generate_output: '生成带引用回答',
+    n6_persist_log: '归档会话记录'
   };
 
   var scrollEl = document.getElementById('chatScroll') || document.getElementById('messages');

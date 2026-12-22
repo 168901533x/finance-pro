@@ -54,19 +54,23 @@ CLIFF_ABS = 0.15
 CLIFF_REL = 0.25
 REFUSE_THRESHOLD = 0.3
 
-# ---- 会话（PRD 7.1） ----
+# ---- 会话与上下文预算（PRD 7.1） ----
 HISTORY_ROUNDS = 5
 CHITCHAT_HISTORY_ROUNDS = 3
+MAX_CONTEXT_CHARS = 8000  # 组装引用 Prompt 时的参考资料字符总上限
 
 # ---- JWT（密钥只从 .env 读取，无默认值） ----
 JWT_SECRET = os.getenv("JWT_SECRET", "").strip()
 JWT_EXPIRE_HOURS = _env_int("JWT_EXPIRE_HOURS", 24)
 
-# ---- 消融开关（PRD 11.3） ----
+# ---- 消融与扩展开关（PRD 11.3） ----
 ENABLE_SPARSE = True
 ENABLE_RERANK = True
 ENABLE_STATUS_FILTER = True
 ENABLE_IMAGE_CAPTION = True
+ENABLE_HYDE = os.getenv("ENABLE_HYDE", "false").strip().lower() == "true"
+ENABLE_WEB_SEARCH = os.getenv("ENABLE_WEB_SEARCH", "false").strip().lower() == "true"
+WEB_SEARCH_TOPK = 5
 ENABLE_ENTITY_FILTER = False
 ENABLE_ANSWER_CHECK = False
 
