@@ -61,6 +61,7 @@ E4_OVERRIDES: dict[str, bool] = {
 RAGAS_METRICS: tuple[str, ...] = (
     "faithfulness",
     "answer_relevancy",
+    "answer_correctness",
     "context_precision",
     "context_recall",
 )
@@ -119,6 +120,7 @@ def _load_answerable_items(dataset_path: str) -> list[dict]:
 
 def _build_embeddings():
     """本地 bge-m3 的 RAGAS Embeddings 适配器（仅返回 dense 1024 维向量）。"""
+    from ragas import RunConfig
     from ragas.embeddings import BaseRagasEmbeddings
 
     class LocalBgeEmbeddings(BaseRagasEmbeddings):
@@ -126,6 +128,10 @@ def _build_embeddings():
 
         def __init__(self) -> None:
             super().__init__()
+            self.run_config = RunConfig()
+
+        def set_run_config(self, run_config) -> None:
+            self.run_config = run_config
 
         def embed_query(self, text: str) -> list[float]:
             return embedder.encode_texts([text])["dense"][0]
@@ -152,7 +158,7 @@ def _collect_samples(items: list[dict]) -> list[dict]:
         qid = item["id"]
         question = item["question"]
         key_points = item.get("key_points") or []
-        reference = "；".join(str(p) for p in key_points)
+        ground_truth = "；".join(str(p) for p in key_points)
         state: dict[str, Any] = {}
         error = ""
         try:
@@ -171,7 +177,7 @@ def _collect_samples(items: list[dict]) -> list[dict]:
 
         reranked = state.get("reranked_chunks") or []
         contexts = [str(c.get("content") or "") for c in reranked]
-        response = str(state.get("final_answer") or "")
+        answer = str(state.get("final_answer") or "")
         if error:
             logger.warning("题目 %s 链路返回错误: %s", qid, error)
 
@@ -180,10 +186,9 @@ def _collect_samples(items: list[dict]) -> list[dict]:
                 "id": qid,
                 "type": item["type"],
                 "question": question,
-                "user_input": question,
-                "response": response,
-                "retrieved_contexts": contexts,
-                "reference": reference,
+                "answer": answer,
+                "contexts": contexts,
+                "ground_truth": ground_truth,
                 "is_refused": bool(state.get("is_refused", False)),
                 "refuse_reason": str(state.get("refuse_reason") or ""),
                 "top1_score": round(float(state.get("top1_score") or 0.0), 4),
@@ -196,34 +201,39 @@ def _collect_samples(items: list[dict]) -> list[dict]:
                 "题目 %s 在 E4 下被拒答: reason=%s, top1=%.4f, degraded=%s",
                 qid, rows[-1]["refuse_reason"], rows[-1]["top1_score"], rows[-1]["rerank_degraded"],
             )
-        print(f"[{idx}/{total}] {qid}（{item['type']}）完成 | 上下文 {len(contexts)} 条 | 回答 {len(response)} 字")
+        print(f"[{idx}/{total}] {qid}（{item['type']}）完成 | 上下文 {len(contexts)} 条 | 回答 {len(answer)} 字")
     return rows
 
 
 def _build_dataset(rows: list[dict]):
-    """把收集到的样本转换为 ragas EvaluationDataset。"""
-    from ragas import EvaluationDataset, SingleTurnSample
+    """按经典 4 字段（question / answer / contexts / ground_truth）构造 HuggingFace Dataset。"""
+    from datasets import Dataset
 
-    samples = [
-        SingleTurnSample(
-            user_input=row["user_input"],
-            response=row["response"],
-            retrieved_contexts=row["retrieved_contexts"],
-            reference=row["reference"],
-        )
-        for row in rows
-    ]
-    return EvaluationDataset(samples=samples)
+    return Dataset.from_dict(
+        {
+            "question": [row["question"] for row in rows],
+            "answer": [row["answer"] for row in rows],
+            "contexts": [row["contexts"] for row in rows],
+            "ground_truth": [row["ground_truth"] for row in rows],
+        }
+    )
 
 
 def _run_ragas(dataset, judge_llm, judge_embeddings):
-    """调用 ragas 0.4.4 标准指标评测，返回带逐题分数的 pandas DataFrame。"""
+    """调用 RAGAS 五大标准指标评测，返回带逐题分数的 pandas DataFrame。"""
     from ragas import RunConfig, evaluate
-    from ragas.metrics import ContextPrecision, ContextRecall, Faithfulness, ResponseRelevancy
+    from ragas.metrics import (
+        AnswerCorrectness,
+        ContextPrecision,
+        ContextRecall,
+        Faithfulness,
+        ResponseRelevancy,
+    )
 
     metrics = [
         Faithfulness(llm=judge_llm),
         ResponseRelevancy(llm=judge_llm, embeddings=judge_embeddings),
+        AnswerCorrectness(llm=judge_llm, embeddings=judge_embeddings),
         ContextPrecision(llm=judge_llm),
         ContextRecall(llm=judge_llm),
     ]
@@ -294,13 +304,13 @@ def _generate_report(
     lines.append("")
     lines.append("- 被测链路：E4 完整版（`ENABLE_SPARSE=True`、`ENABLE_RERANK=True`、`ENABLE_STATUS_FILTER=True`），其余开关取 `config.base_config` 默认值。")
     lines.append("- 题目范围：`03-评测/eval_dataset.json` 中有库内答案的 5 类题型（fact / policy / risk / compare / multi_turn），共 19 题；拒答题与闲聊题不参与 RAGAS 评测。")
-    lines.append("- 字段构造：`user_input=question`、`response=final_answer`、`retrieved_contexts=reranked_chunks[*].content`、`reference=key_points.join('；')`。")
-    lines.append("- RAGAS 指标：`faithfulness`、`answer_relevancy`、`context_precision`、`context_recall`（ragas 0.4.4）。")
+    lines.append("- 字段构造：`question`（题目）、`answer`（`final_answer`）、`contexts`（重排后切片正文列表）、`ground_truth`（`key_points` 拼接）。")
+    lines.append("- RAGAS 五大指标：`faithfulness`、`answer_relevancy`、`answer_correctness`、`context_precision`、`context_recall`（ragas 0.4.4）。")
     lines.append("- 并发与重试：`RunConfig(max_workers=2, timeout=120, max_retries=3)`，`raise_exceptions=False`。")
     lines.append("- 评测全程 `persist=False`，不写 `chat_history` 与 `qa_logs`。")
     lines.append("")
 
-    lines.append("## 二、四项指标总体均值")
+    lines.append("## 二、五项指标总体均值")
     lines.append("")
     lines.append("| 指标 | 均值 | 有效题数 | 缺失/NaN 数 |")
     lines.append("|---|---|---|---|")
@@ -312,8 +322,8 @@ def _generate_report(
 
     lines.append("## 三、按 5 类题型分组均值")
     lines.append("")
-    lines.append("| 题型 | 数量 | faithfulness | answer_relevancy | context_precision | context_recall |")
-    lines.append("|---|---|---|---|---|---|")
+    lines.append("| 题型 | 数量 | faithfulness | answer_relevancy | answer_correctness | context_precision | context_recall |")
+    lines.append("|---|---|---|---|---|---|---|")
     for qtype in ANSWERABLE_TYPES:
         group = df[df["type"] == qtype]
         if group.empty:
@@ -326,7 +336,7 @@ def _generate_report(
     lines.append("")
     lines.append(
         f"低分判定：任一指标 < {LOW_SCORE_THRESHOLD}（N/A 视为缺失不参与判定）。"
-        "按四项指标均值升序列出，便于结合答案与召回上下文定位问题。"
+        "按五项指标均值升序列出，便于结合答案与召回上下文定位问题。"
     )
     lines.append("")
     metric_values = df[list(RAGAS_METRICS)].apply(pd.to_numeric, errors="coerce")
@@ -337,8 +347,8 @@ def _generate_report(
     else:
         low_df["_mean"] = metric_values[low_mask].mean(axis=1)
         low_df = low_df.sort_values("_mean", ascending=True)
-        lines.append("| id | 题型 | 问题 | faithfulness | answer_relevancy | context_precision | context_recall | 四项均值 | 备注 |")
-        lines.append("|---|---|---|---|---|---|---|---|---|")
+        lines.append("| id | 题型 | 问题 | faithfulness | answer_relevancy | answer_correctness | context_precision | context_recall | 五项均值 | 备注 |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|")
         for _, r in low_df.iterrows():
             notes: list[str] = []
             for m in RAGAS_METRICS:
@@ -351,11 +361,12 @@ def _generate_report(
                 notes.append(f"被拒答（{r.get('refuse_reason') or 'unknown'}）")
             if r.get("error"):
                 notes.append(f"链路错误: {str(r['error'])[:60]}")
-            if not str(r.get("response") or "").strip():
+            if not str(r.get("answer") or "").strip():
                 notes.append("回答为空")
             lines.append(
                 f"| {r['id']} | {r['type']} | {str(r['question']).replace('|', '｜')} | "
                 f"{_fmt_score(r['faithfulness'])} | {_fmt_score(r['answer_relevancy'])} | "
+                f"{_fmt_score(r['answer_correctness'])} | "
                 f"{_fmt_score(r['context_precision'])} | {_fmt_score(r['context_recall'])} | "
                 f"{_fmt_score(r['_mean'])} | {'；'.join(notes) if notes else '—'} |"
             )
@@ -363,12 +374,13 @@ def _generate_report(
 
     lines.append("## 五、逐题得分总表")
     lines.append("")
-    lines.append("| id | 题型 | 问题 | faithfulness | answer_relevancy | context_precision | context_recall |")
-    lines.append("|---|---|---|---|---|---|---|")
+    lines.append("| id | 题型 | 问题 | faithfulness | answer_relevancy | answer_correctness | context_precision | context_recall |")
+    lines.append("|---|---|---|---|---|---|---|---|")
     for _, r in df.iterrows():
         lines.append(
             f"| {r['id']} | {r['type']} | {str(r['question']).replace('|', '｜')} | "
             f"{_fmt_score(r['faithfulness'])} | {_fmt_score(r['answer_relevancy'])} | "
+            f"{_fmt_score(r['answer_correctness'])} | "
             f"{_fmt_score(r['context_precision'])} | {_fmt_score(r['context_recall'])} |"
         )
     lines.append("")
@@ -379,8 +391,8 @@ def _generate_report(
     lines.append("")
     lines.append("| 维度 | 自研 E4 评测 | RAGAS 评测 |")
     lines.append("|---|---|---|")
-    lines.append("| 检索质量 | Recall@5、MRR、过期政策误召回率（基于 `gold_docs` / 切片元数据，偏“是否召回正确文档”） | `context_precision`、`context_recall`（以 `key_points` 为 reference，由 Judge LLM 逐步判断上下文相关性/支撑度，偏“召回内容是否真正有用”） |")
-    lines.append("| 答案质量 | 要点覆盖率（对照 `key_points` 逐条核验） | `faithfulness`（回答每句是否被上下文支撑，检测幻觉）、`answer_relevancy`（反向生成问题与用户提问的语义相似度，检测答非所问/回避） |")
+    lines.append("| 检索质量 | Recall@5、MRR、过期政策误召回率（基于 `gold_docs` / 切片元数据，偏“是否召回正确文档”） | `context_precision`、`context_recall`（以 `key_points` 拼接为 `ground_truth`，由 Judge LLM 逐步判断上下文相关性/支撑度，偏“召回内容是否真正有用”） |")
+    lines.append("| 答案质量 | 要点覆盖率（对照 `key_points` 逐条核验） | `faithfulness`（回答每句是否被上下文支撑，检测幻觉）、`answer_relevancy`（反向生成问题与用户提问的语义相似度，检测答非所问/回避）、`answer_correctness`（对照 `ground_truth` 综合事实 F1 与语义相似度评估答案正确性） |")
     lines.append("| 引用与合规 | 引用正确率、advice / out_of_scope / no_answer 拒答准确率、闲聊路由、事实误拒率 | 不覆盖拒答与路由（RAGAS 评测只跑可答题）；不单独校验引用编号与引用归属 |")
     lines.append("| 性能 | TTFT / 总延迟 / 节点耗时 | 不评估延迟 |")
     lines.append("| 判分方式 | 规则 + `qwen-flash` LLM-as-a-Judge，围绕项目自有要点与引用格式 | RAGAS 标准提示词与指标公式，LLM Judge 使用 `qwen-flash`，Embeddings 使用本地 `bge-m3` |")
@@ -467,16 +479,16 @@ def main() -> int:
         print(f"[ERROR] RAGAS 返回行数 {len(scores_df)} 与样本数 {len(rows)} 不一致")
         return 1
 
-    # 按顺序合并 id / type / question 与原始 answer / reference
+    # 按顺序合并 id / type / question 与原始 answer / ground_truth
     details = pd.DataFrame(
         [
             {
                 "id": row["id"],
                 "type": row["type"],
                 "question": row["question"],
-                "response": row["response"],
-                "reference": row["reference"],
-                "context_count": len(row["retrieved_contexts"]),
+                "answer": row["answer"],
+                "ground_truth": row["ground_truth"],
+                "context_count": len(row["contexts"]),
                 "is_refused": row["is_refused"],
                 "refuse_reason": row["refuse_reason"],
                 "top1_score": row["top1_score"],
@@ -490,9 +502,9 @@ def main() -> int:
         details[metric] = pd.to_numeric(scores_df[metric], errors="coerce").round(4).values
     ordered_cols = [
         "id", "type", "question",
-        "faithfulness", "answer_relevancy", "context_precision", "context_recall",
+        "faithfulness", "answer_relevancy", "answer_correctness", "context_precision", "context_recall",
         "context_count", "is_refused", "refuse_reason", "top1_score", "rerank_degraded",
-        "response", "reference", "error",
+        "answer", "ground_truth", "error",
     ]
     details = details[ordered_cols]
 
@@ -520,7 +532,7 @@ def main() -> int:
         with open(report_path, "a", encoding="utf-8") as f:
             f.write("\n> 注：本次运行结束后 MongoDB 计数失败，第七节增量数据不可信，请重新运行核对。\n")
 
-    print("\n===== RAGAS 四项指标总体均值 =====")
+    print("\n===== RAGAS 五项指标总体均值 =====")
     for metric in RAGAS_METRICS:
         print(f"  {metric}: {_fmt_mean(_safe_mean(details[metric]))}")
     na_counts = _na_counts(details)
