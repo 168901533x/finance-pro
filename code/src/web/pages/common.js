@@ -226,6 +226,26 @@
       ].filter(Boolean).join(' · ');
       card.appendChild(el('div', 'citation-meta', meta));
       card.appendChild(el('div', 'citation-snippet', item.snippet || ''));
+      if (item.images && item.images.length) {
+        var gallery = el('div', 'citation-images');
+        item.images.forEach(function (src) {
+          if (typeof src !== 'string' || src.indexOf('/api/images/') !== 0) { return; }
+          var link = document.createElement('a');
+          link.className = 'citation-img-link';
+          link.href = src;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.title = '点击新标签页查看高清原图';
+          var img = document.createElement('img');
+          img.className = 'citation-img';
+          img.src = src;
+          img.alt = (item.file_title || '资料') + ' 图表';
+          img.loading = 'lazy';
+          link.appendChild(img);
+          gallery.appendChild(link);
+        });
+        if (gallery.childNodes.length) { card.appendChild(gallery); }
+      }
       grid.appendChild(card);
     });
 

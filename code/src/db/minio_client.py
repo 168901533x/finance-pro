@@ -113,3 +113,63 @@ def delete_object(object_key: str, bucket_name: str = minio_config.BUCKET_NAME) 
         raise DBError(f"删除 MinIO 对象失败 ({object_key}): {exc}") from exc
     logger.info("MinIO 已删除对象: %s", object_key)
     return True
+
+
+def upload_bytes(object_key: str, data: bytes, content_type: str = "application/octet-stream") -> str:
+    """上传二进制字节流（如文档内嵌图片）到指定 object_key，返回 object_key。"""
+    if not object_key:
+        raise ValueError("object_key 不能为空")
+    if data is None:
+        raise ValueError("data 不能为 None")
+    try:
+        get_client().put_object(
+            minio_config.BUCKET_NAME,
+            object_key,
+            io.BytesIO(data),
+            length=len(data),
+            content_type=content_type,
+        )
+    except Exception as exc:
+        raise DBError(f"上传 MinIO 二进制对象失败 ({object_key}): {exc}") from exc
+    logger.info("MinIO 已上传对象: %s (%s bytes)", object_key, len(data))
+    return object_key
+
+
+def get_object_bytes(object_key: str, bucket_name: str = minio_config.BUCKET_NAME) -> tuple[bytes, str]:
+    """读取 MinIO 对象字节与 Content-Type；不存在时抛出 FileNotFoundError。"""
+    if not object_key:
+        raise FileNotFoundError("object_key 不能为空")
+    client = get_client()
+    response = None
+    try:
+        response = client.get_object(bucket_name, object_key)
+        content_type = response.headers.get("Content-Type") or mimetypes.guess_type(object_key)[0] or "application/octet-stream"
+        return response.read(), content_type
+    except Exception as exc:
+        code = getattr(exc, "code", "")
+        if code in ("NoSuchKey", "NoSuchBucket"):
+            raise FileNotFoundError(f"MinIO 对象不存在: {object_key}") from exc
+        raise DBError(f"读取 MinIO 对象失败 ({object_key}): {exc}") from exc
+    finally:
+        if response is not None:
+            response.close()
+            response.release_conn()
+
+
+def delete_prefix(prefix: str, bucket_name: str = minio_config.BUCKET_NAME) -> list[str]:
+    """按前缀批量删除 MinIO 对象（如 images/{file_md5}/），返回已删除的 object_key 列表。"""
+    if not prefix:
+        return []
+    client = get_client()
+    deleted: list[str] = []
+    try:
+        if not client.bucket_exists(bucket_name):
+            return []
+        for obj in client.list_objects(bucket_name, prefix=prefix, recursive=True):
+            client.remove_object(bucket_name, obj.object_name)
+            deleted.append(obj.object_name)
+    except Exception as exc:
+        raise DBError(f"按前缀删除 MinIO 对象失败 ({prefix}): {exc}") from exc
+    if deleted:
+        logger.info("MinIO 按前缀 %s 删除对象 %s 个", prefix, len(deleted))
+    return deleted

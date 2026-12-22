@@ -14,8 +14,10 @@ class ImportGraphState(TypedDict, total=False):
     file_md5: str  # 文件内容 MD5，幂等去重与更新依据
     doc_id: str  # MongoDB documents 主键，等于 file_md5
     minio_raw_key: str  # MinIO 原始文件 key
-    raw_md: str  # 解析后的原始 Markdown
+    raw_md: str  # 解析后的原始 Markdown（n2b 处理后含规范图片链接与图表摘要）
     minio_md_key: str  # MinIO MD 文件 key
+    extracted_images: dict[str, bytes]  # n2 提取出的内嵌图片 {图片名: 字节}
+    image_keys: list[str]  # n2b 上传到 MinIO 的图片 key 列表（images/{file_md5}/...）
     clean_md: str  # 清洗后的 Markdown
     doc_type: str  # faq / policy / risk / fund / other（n3 自动判定）
     meta: dict[str, Any]  # {"source_org", "effective_date", "status"}

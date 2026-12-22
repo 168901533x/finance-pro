@@ -80,6 +80,7 @@ app.include_router(health_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(import_routes.router)
 app.include_router(document_routes.router)
+app.include_router(document_routes.image_router)
 app.include_router(chat_routes.router)
 
 

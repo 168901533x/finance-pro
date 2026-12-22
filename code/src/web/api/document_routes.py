@@ -1,9 +1,10 @@
 """资料管理路由（仅 admin）：资料列表（含 Milvus 实时对账）、上下线与三库联动彻底删除。"""
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pymongo.errors import PyMongoError
 
 from config.mongo_config import DOCUMENTS_COLLECTION
@@ -18,6 +19,10 @@ from web.api.schemas import UpdateDocStatusRequest
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
+image_router = APIRouter(prefix="/api/images", tags=["images"])
+
+_MD5_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+_SAFE_IMG_RE = re.compile(r"^[A-Za-z0-9._\-]{1,120}$")
 
 _DB_ERRORS = (DBError, ConfigError, PyMongoError)
 _LIST_FIELDS = (
@@ -183,6 +188,11 @@ def delete_document(
                 deleted_minio_keys.append(key)
         except Exception as exc:
             logger.warning("清理 MinIO 对象失败 (%s): %s", key, redact_error(exc))
+    if file_md5:
+        try:
+            deleted_minio_keys.extend(minio_client.delete_prefix(f"images/{file_md5}/"))
+        except Exception as exc:
+            logger.warning("清理 MinIO 图片目录失败 (images/%s/): %s", file_md5, redact_error(exc))
 
     logger.info(
         "资料已彻底删除: doc_id=%s, title=%s, milvus_chunks=%s, minio=%s（操作人 %s）",
@@ -198,3 +208,22 @@ def delete_document(
         "deleted_chunks": deleted_chunks,
         "deleted_minio_keys": deleted_minio_keys,
     }
+
+
+@image_router.get("/{file_md5}/{img_name}")
+def get_document_image(file_md5: str, img_name: str) -> Response:
+    """代理读取 MinIO 中的文档图表（避免暴露虚拟机内网地址），强校验路径防穿越。"""
+    if not _MD5_RE.match(file_md5) or not _SAFE_IMG_RE.match(img_name) or ".." in img_name:
+        raise HTTPException(status_code=400, detail="非法的图片路径")
+    object_key = f"images/{file_md5}/{img_name}"
+    try:
+        data, content_type = minio_client.get_object_bytes(object_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="图片不存在") from exc
+    except (DBError, ConfigError) as exc:
+        raise service_unavailable(exc, "MinIO") from exc
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

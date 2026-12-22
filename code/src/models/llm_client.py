@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import base64
 import threading
 import time
 from typing import Any, Iterator, Optional, Sequence
@@ -142,3 +143,47 @@ def chat_stream(
         raise
     except Exception as exc:
         raise ModelError(f"LLM 流式调用失败 (model={model}): {exc}") from exc
+
+
+_IMAGE_CAPTION_SYSTEM_PROMPT = """你是金融知识库的专业图表解析助手。请结合提供的文档标题、章节标题和前后文，对图片内容进行客观、准确的结构化文字描述。
+
+要求：
+1. 若图片仅为公司 Logo、纯装饰图案、页眉页脚图标、分割线、二维码或公章（不含实质业务数据或流程信息），只输出英文单词 SKIP，不要输出任何其他内容。
+2. 若图片为数据图表（柱状图、折线图、饼图、表格图、流程图等），请结合上下文给出 1 段清晰、简洁、可检索的中文描述：
+   - 先说明图表主题及归属产品/机构/统计截止时间（若上下文或图中有体现）；
+   - 再逐项列出关键数据（年份/类别、精确数值及单位，如 %、亿元等）或流程步骤；
+   - 严禁猜测或编造图中未显示或模糊不清的数字；若某处数值确实看不清，明确写“图中无法辨认”；
+   - 不做任何投资建议或主观评价，只陈述客观事实。"""
+
+
+def describe_image(
+    image_bytes: bytes,
+    mime_type: str = "image/jpeg",
+    context_hint: str = "",
+    model: Optional[str] = None,
+) -> str:
+    """调用视觉大模型（默认 qwen-vl-plus）结合上下文解析金融图表。
+
+    :return: 结构化中文描述；纯装饰图/Logo 返回空串；调用失败抛 ModelError（由上层节点降级跳过）
+    """
+    if not image_bytes:
+        return ""
+    model = model or model_config.VLM_MODEL
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    user_text = "请结合以下文档上下文解析这张金融文档图片："
+    if context_hint.strip():
+        user_text = f"{user_text}\n\n{context_hint.strip()}"
+    messages = [
+        {"role": "system", "content": _IMAGE_CAPTION_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": user_text},
+                {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
+            ],
+        },
+    ]
+    raw = chat_complete(messages, model=model, temperature=0.1, json_mode=False).strip()
+    if not raw or raw.upper() == "SKIP" or raw.upper().startswith("SKIP"):
+        return ""
+    return raw

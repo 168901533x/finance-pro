@@ -1,4 +1,4 @@
-"""导入图组装：n1 → n2 → n3 → n4 → n6 → n7 → END；任意节点异常即短路到 END。
+"""导入图组装：n1 → n2 → n2b → n3 → n4 → n6 → n7 → END；任意节点异常即短路到 END。
 
 统一入口 run_import()：异常不向外抛出，而是写入 state["error"] 并把 documents.import_status 置为 failed。
 """
@@ -14,6 +14,7 @@ from db import mongo_client
 from import_processor.nodes import (
     n1_entry_validate,
     n2_parse_to_md,
+    n2b_process_images,
     n3_clean_and_classify,
     n4_split_chunks,
     n6_embed_bge,
@@ -30,9 +31,10 @@ ProgressCallback = Callable[[str, int, str], None]  # (节点名, 进度百分�
 NODES = [
     ("n1_entry_validate", n1_entry_validate, 5, "入口校验"),
     ("n2_parse_to_md", n2_parse_to_md, 25, "解析为 Markdown"),
-    ("n3_clean_and_classify", n3_clean_and_classify, 50, "清洗与自动分类"),
-    ("n4_split_chunks", n4_split_chunks, 65, "差异化切分"),
-    ("n6_embed_bge", n6_embed_bge, 80, "向量化"),
+    ("n2b_process_images", n2b_process_images, 40, "图表识别与上传"),
+    ("n3_clean_and_classify", n3_clean_and_classify, 55, "清洗与自动分类"),
+    ("n4_split_chunks", n4_split_chunks, 70, "差异化切分"),
+    ("n6_embed_bge", n6_embed_bge, 82, "向量化"),
     ("n7_upsert_milvus", n7_upsert_milvus, 95, "写入向量库"),
 ]
 

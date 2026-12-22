@@ -107,10 +107,11 @@ def _mineru_parse_once(pdf_path: Path) -> str:
             raise ParseError(f"MinerU 解析失败: {result.get('err_msg') or '未知原因'}")
         time.sleep(POLL_INTERVAL_SEC)  # pending / running / converting：继续等
 
-    # 4. 下载结果 zip，提取 full.md（内存解压）
+    # 4. 下载结果 zip，提取 full.md 与 images/*（内存解压）
     response = requests.get(zip_url, timeout=DOWNLOAD_TIMEOUT_SEC)
     if response.status_code != 200:
         raise _mineru_error("MinerU 结果 zip 下载失败", response)
+    images: dict[str, bytes] = {}
     with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
         names = zf.namelist()
         md_names = [n for n in names if PurePosixPath(n).name == "full.md"] or [
@@ -119,12 +120,19 @@ def _mineru_parse_once(pdf_path: Path) -> str:
         if not md_names:
             raise ParseError(f"MinerU 结果 zip 中未找到 Markdown 文件: {names[:20]}")
         md_text = zf.read(md_names[0]).decode("utf-8-sig")
-    logger.info("MinerU 解析完成: %s, %s 字", pdf_path.name, len(md_text))
-    return md_text
+        for name in names:
+            p = PurePosixPath(name)
+            if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif") and not name.endswith("/"):
+                try:
+                    images[p.name] = zf.read(name)
+                except Exception as exc:
+                    logger.warning("读取 MinerU 图片失败 (%s): %s", name, exc)
+    logger.info("MinerU 解析完成: %s, %s 字, 图片 %s 张", pdf_path.name, len(md_text), len(images))
+    return md_text, images
 
 
-def parse_pdf_to_md(pdf_path: str) -> str:
-    """调用 MinerU v4 云端 API 把本地 PDF 解析为 Markdown；失败重试 1 次，仍失败抛 ParseError。"""
+def parse_pdf_with_images(pdf_path: str) -> tuple[str, dict[str, bytes]]:
+    """调用 MinerU v4 云端 API 把本地 PDF 解析为 (Markdown, {图片名: 字节})；失败重试 1 次。"""
     path = Path(pdf_path)
     if not path.is_file():
         raise ParseError(f"PDF 文件不存在: {pdf_path}")
@@ -140,6 +148,12 @@ def parse_pdf_to_md(pdf_path: str) -> str:
             if attempt < MINERU_MAX_ATTEMPTS - 1:
                 logger.warning("MinerU 解析失败，重试 1 次: %s", exc)
     raise ParseError(f"PDF 解析失败（已重试 {MINERU_MAX_ATTEMPTS - 1} 次）: {last_exc}") from last_exc
+
+
+def parse_pdf_to_md(pdf_path: str) -> str:
+    """调用 MinerU v4 云端 API 把本地 PDF 解析为 Markdown（仅返回正文）。"""
+    md_text, _images = parse_pdf_with_images(pdf_path)
+    return md_text
 
 
 # ---------------- DOCX：python-docx ----------------
@@ -185,11 +199,32 @@ def _table_to_md(table: Any) -> str:
     return "\n".join([rows[0], separator, *rows[1:]])
 
 
-def parse_docx_to_md(docx_path: str) -> str:
-    """用 python-docx 读取段落与表格：Heading 1/2/3 转为 #/##/###，表格转为 Markdown 表格。"""
+def _extract_paragraph_images(paragraph: Any, doc: Any, images: dict[str, bytes]) -> list[str]:
+    """提取段落内嵌图片，写入 images 字典并返回 Markdown 图片标记列表。"""
+    refs: list[str] = []
+    rel_attr = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+    for blip in paragraph._element.iter():
+        if not blip.tag.endswith("}blip"):
+            continue
+        rid = blip.get(rel_attr)
+        if not rid or rid not in doc.part.related_parts:
+            continue
+        part = doc.part.related_parts[rid]
+        part_name = PurePosixPath(str(getattr(part, "partname", ""))).name
+        if not part_name:
+            part_name = f"docx_img_{len(images) + 1}.png"
+        if part_name not in images:
+            images[part_name] = part.blob
+        refs.append(f"![](images/{part_name})")
+    return refs
+
+
+def parse_docx_with_images(docx_path: str) -> tuple[str, dict[str, bytes]]:
+    """用 python-docx 读取段落、表格与内嵌图片，返回 (Markdown, {图片名: 字节})。"""
     path = Path(docx_path)
     if not path.is_file():
         raise ParseError(f"DOCX 文件不存在: {docx_path}")
+    images: dict[str, bytes] = {}
     try:
         from docx import Document
         from docx.table import Table
@@ -197,15 +232,28 @@ def parse_docx_to_md(docx_path: str) -> str:
         doc = Document(str(path))
         blocks: list[str] = []
         for block in _iter_docx_blocks(doc):
-            md = _table_to_md(block) if isinstance(block, Table) else _paragraph_to_md(block)
-            if md:
-                blocks.append(md)
+            if isinstance(block, Table):
+                md = _table_to_md(block)
+                if md:
+                    blocks.append(md)
+            else:
+                md = _paragraph_to_md(block)
+                if md:
+                    blocks.append(md)
+                img_refs = _extract_paragraph_images(block, doc, images)
+                blocks.extend(img_refs)
     except ParseError:
         raise
     except Exception as exc:
         raise ParseError(f"DOCX 解析失败 ({path.name}): {exc}") from exc
     md_text = "\n\n".join(blocks)
-    logger.info("DOCX 解析完成: %s, %s 字", path.name, len(md_text))
+    logger.info("DOCX 解析完成: %s, %s 字, 图片 %s 张", path.name, len(md_text), len(images))
+    return md_text, images
+
+
+def parse_docx_to_md(docx_path: str) -> str:
+    """用 python-docx 读取段落与表格（仅返回正文）。"""
+    md_text, _images = parse_docx_with_images(docx_path)
     return md_text
 
 
@@ -225,18 +273,24 @@ def _read_text_file(path: Path) -> str:
 # ---------------- 统一入口 ----------------
 
 
-def parse_file_to_md(file_path: str) -> str:
-    """按扩展名路由：.pdf → MinerU；.docx → python-docx；.md / .txt → UTF-8 直读（兼容 utf-8-sig / gbk）。"""
+def parse_file_with_images(file_path: str) -> tuple[str, dict[str, bytes]]:
+    """按扩展名路由，返回 (Markdown 正文, {图片名: 字节})。"""
     path = Path(file_path)
     if not path.is_file():
         raise ParseError(f"文件不存在: {file_path}")
     ext = path.suffix.lower()
     if ext == PDF_EXT:
-        return parse_pdf_to_md(str(path))
+        return parse_pdf_with_images(str(path))
     if ext == DOCX_EXT:
-        return parse_docx_to_md(str(path))
+        return parse_docx_with_images(str(path))
     if ext in TEXT_EXTS:
         text = _read_text_file(path)
         logger.info("文本直读完成: %s, %s 字", path.name, len(text))
-        return text
+        return text, {}
     raise ParseError(f"不支持的文件格式: {ext or '无扩展名'}（支持 .pdf / .docx / .md / .txt）")
+
+
+def parse_file_to_md(file_path: str) -> str:
+    """按扩展名路由：.pdf → MinerU；.docx → python-docx；.md / .txt → UTF-8 直读（兼容 utf-8-sig / gbk）。"""
+    md_text, _images = parse_file_with_images(file_path)
+    return md_text
