@@ -16,7 +16,7 @@
 | v1.1 | 2026-12-21 | 补充:导入与问答链路逐节点规格、关键参数、数据模型、接口、Prompt 设计、评测方案、异常降级、配置清单 |
 | v1.2 | 2026-12-21 | 评审修订:① F4 实体与澄清降级 P1;② advice 改为纯拒答+引导话术消除路由矛盾;③ 时效过滤改用 MongoDB 有效 doc_id 列表+Milvus `doc_id in [...]`;④ `gte-rerank` 断崖绝对分差调为 0.15 并要求实测校准;⑤ F12 明确流式结束后仅在 final 附告警,不做重生成 |
 | v1.3 | 2026-12-21 | 新增:① MySQL + JWT 用户登录注册与角色分流(`user` 走问答,`admin` 可选导入或问答,后端强鉴权);② `chitchat` 独立 LangGraph 节点(`n2b_chitchat`),`qwen-flash` 自然流式闲聊,跳过检索;③ 保持轻量,MVP 基础设施移除 Neo4j 预留(仅留 L7 远期路线图) |
-| v1.3.1 | 2026-12-22 | 实现回填(不改需求,只对齐事实):① 重排模型实际为 `qwen3.7-text-rerank`(`gte-rerank` 在当前账号 403);② 导入图实现 6 节点(n5 实体提取为 P1 预留)、问答图实现 10 节点(n3 实体确认为 P1 预留),`fin_entities` / `entity_names` MVP 未建;③ 资料管理新增 Milvus 读时对账、向量缺失自动失效、三库联动彻底删除(接口增至 12 个)与前端多文件批量导入;④ MinIO 原文件路径改为 `raw/{file_md5}.{ext}`;⑤ 评测:实际执行 E1 / E3 / E4 / E5_no_status 四组,新增 RAGAS 五维补充评测(11.4);⑥ 新增 15.1 实测验收结果;⑦ 后续迭代补充 L9 / L10 |
+| v1.3.1 | 2026-12-22 | 实现回填(不改需求,只对齐事实):① 重排模型实际为 `qwen3.7-text-rerank`(`gte-rerank` 在当前账号 403);② 导入图实现 7 节点(新增 `n2b_process_images` 多模态图表识别与 MinIO 上传,`n5` 实体提取为 P1 预留)、问答图实现 10 节点(`n3` 实体确认为 P1 预留),`fin_entities` / `entity_names` MVP 未建;③ 资料管理新增 Milvus 读时对账、向量缺失自动失效、三库联动彻底删除(含图片目录)、前端多文件批量导入及 `/api/images/{md5}/{name}` 图表代理(接口增至 13 个);④ MinIO 原文件路径改为 `raw/{file_md5}.{ext}`;⑤ 评测:实际执行 E1 / E3 / E4 / E5_no_status 四组,新增 RAGAS 五维补充评测(11.4);⑥ 新增 15.1 实测验收结果;⑦ 后续迭代补充 L9 / L10 |
 
 ---
 
@@ -154,8 +154,8 @@
 |---|---|---|
 | 用户层 | 登录页(`login.html`)、问答页(`chat.html`)、导入页(`import.html`) | HTML + fetch SSE + JWT |
 | 服务层 | FastAPI | 认证服务(`/api/auth/*`)、导入服务、问答服务、资料管理、健康检查 |
-| 编排层 | LangGraph | 导入图(编号 7 节点,MVP 实现 6 个,n5 实体提取为 P1 预留)、问答图(编号 11 节点,MVP 实现 10 个,n3 实体确认为 P1 预留) |
-| 模型层 | Qwen LLM / VL / Reranker(API),bge-m3(本地 GPU) | `qwen-flash` 负责改写/意图/自动分类/闲聊,`qwen-plus` 负责带引用生成 |
+| 编排层 | LangGraph | 导入图(实现 7 节点:含 `n2b` 图表识别与上传,`n5` 实体提取为 P1 预留)、问答图(编号 11 节点,MVP 实现 10 个,`n3` 实体确认为 P1 预留) |
+| 模型层 | Qwen LLM / VLM / Reranker(API),bge-m3(本地 GPU) | `qwen-flash` 负责改写/意图/自动分类/闲聊,`qwen3-vl-plus` 负责金融图表上下文摘要,`qwen-plus` 负责带引用生成 |
 | 数据层 | Milvus、MongoDB、MinIO、MySQL(虚拟机) | 实例独立命名强隔离 |
 | 观测层 | 日志、链路追踪、问答日志 | |
 
@@ -165,7 +165,7 @@
 |---|---|---|
 | 编排 | LangGraph | 节点化、可加条件路由和并行分支,便于做消融开关 |
 | 大模型 | Qwen(qwen-plus 生成,qwen-flash 改写/意图/分类/闲聊) | 中文好、成本低;按任务难度分模型 |
-| 视觉模型 | qwen-vl(迭代项启用) | 图片和扫描件摘要 |
+| 视觉模型 | `qwen3-vl-plus`(DashScope API,开关 `ENABLE_IMAGE_CAPTION`) | 结合文档标题、章节与前后 300 字上下文生成金融图表摘要,自动跳过纯 Logo/装饰图 |
 | 重排序 | Qwen `qwen3.7-text-rerank`(DashScope API) | 本地 6GB 显存只留给 bge-m3;原定 `gte-rerank` 在当前账号返回 403,改用该模型(约 ¥0.5/百万 Token) |
 | 嵌入 | bge-m3 本地 | 一个模型同时出稠密和稀疏;稀疏向量对条款编号、基金代码、专有名词更敏感 |
 | PDF 解析 | MinerU | 保留标题层级和表格 |
@@ -178,14 +178,15 @@
 
 ## 6. 离线导入链路(逐节点规格)
 
-**总流程**:上传 → ① 入口校验 → ② 解析转 MD → ③ 清洗 → ④ 差异化切分 → ⑤ 元数据与实体 → ⑥ 向量化 → ⑦ 入库
+**总流程**:上传 → ① 入口校验 → ② 解析转 MD(含抽图) → ②b 图表上传与识别 → ③ 清洗与自动分类 → ④ 差异化切分 → ⑤ 实体提取(P1 预留) → ⑥ 向量化 → ⑦ 入库
 
 ### 6.1 节点规格
 
 | 节点 | 输入 | 处理 | 输出 |
 |---|---|---|---|
 | ① 入口校验 | 文件(无须人工预分类) | 校验格式(pdf/docx/md/txt)、大小 ≤ 50MB;计算文件 MD5;原文件上传 MinIO;登记 `documents` | file_path、file_md5 |
-| ② 解析转 MD | 文件 | PDF 走 MinerU;DOCX 经 python-docx 转 MD;MD、TXT 直读 | md_content |
+| ② 解析转 MD | 文件 | PDF 走 MinerU(同时解出 zip 内嵌图片并缓存);DOCX 经 python-docx 转 MD 并提取内嵌图;MD、TXT 直读 | raw_md、extracted_images |
+| ②b 图表上传与识别 | raw_md、extracted_images | 无图 0ms 跳过;过滤 <5KB 小图标;结合文档标题/章节/前后 300 字调 `qwen3-vl-plus` 生成图表摘要(纯 Logo 返回 SKIP 跳过);有效图表传 MinIO `images/{md5}/`,替换为规范链接 `/api/images/{md5}/{name}` 并注入 `[图表摘要]` | raw_md(增强)、image_keys |
 | ③ 清洗与自动分类 | md_content | 去页眉页脚、页码、多余空行;再由 `qwen-flash` 读文档前 1500 字自动判定 `doc_type`(faq/policy/risk/fund/other)并抽取 `effective_date`、`status`、`source_org` | clean_md、自动抽取元数据 |
 | ④ 差异化切分 | clean_md、doc_type | 见 6.2 | chunks |
 | ⑤ 元数据与实体(P1,MVP 未实现) | chunks | 注入元数据;LLM 提取文档级主题实体;写实体集合(MVP 元数据在 ④ 切分时直接注入,本节点默认跳过) | chunks + entities |
@@ -366,7 +367,7 @@
 |---|---|
 | `raw/{file_md5}.{ext}` | 原始文件(上传时尚未分类,故路径不含 `doc_type`) |
 | `md/{file_md5}.md` | 解析后的 Markdown |
-| `images/{file_md5}/{n}.png` | 文档图片(迭代项使用) |
+| `images/{file_md5}/{img_name}` | 文档有效图表原图(由 `n2b` 上传,通过 `/api/images/{file_md5}/{img_name}` 代理访问) |
 
 ### 8.4 MySQL(库名 `finance_kb`,表 `users`)
 
@@ -391,13 +392,14 @@
 | GET | `/api/import/progress/{task_id}` | `admin` | `fetch` 流式 SSE 推送导入进度(带 Bearer Token) |
 | GET | `/api/documents` | `admin` | 资料列表,支持按 `doc_type`、`status` 筛选;读时实时核对 Milvus 切片数,返回 `milvus_chunk_count`、`vector_synced`,已导入完成但向量缺失(0 切片)的生效资料自动置为 `expired` |
 | PATCH | `/api/documents/{doc_id}/status` | `admin` | 修改 MongoDB `documents.status`(下线 = expired),检索实时生效;恢复上线时若 Milvus 无切片返回 `400` |
-| DELETE | `/api/documents/{doc_id}` | `admin` | 彻底删除:按 Milvus 切片 → MongoDB 台账 → MinIO 原文件与 MD 的顺序联动清理,资料不存在返回 `404` |
+| DELETE | `/api/documents/{doc_id}` | `admin` | 彻底删除:按 Milvus 切片 → MongoDB 台账 → MinIO(原文件、MD 与 `images/{md5}/` 图表目录)顺序联动清理,资料不存在返回 `404` |
+| GET | `/api/images/{file_md5}/{img_name}` | 公开 | 代理读取 MinIO 中的文档图表原图(强校验 md5 与文件名防路径穿越),供前端引用卡片渲染 |
 | POST | `/api/chat/stream` | `user / admin` | 请求体 `{session_id, query}`,`fetch` 流式 SSE 返回答案 |
 | GET | `/api/chat/history/{session_id}` | `user / admin` | 查询会话历史(强制校验 `user_id` 归属,越权返回 `403`) |
 | DELETE | `/api/chat/history/{session_id}` | `user / admin` | 清空会话(强制校验 `user_id` 归属,越权返回 `403`) |
 | GET | `/api/health` | 公开 | 检查 Milvus、MongoDB、MinIO、MySQL、bge-m3 状态,返回 `{status, milvus, mongodb, minio, mysql, bge_m3}`(只返回状态词,不泄露地址与账号) |
 
-共 **12** 个接口。
+共 **13** 个接口。
 
 ## 10. Prompt 设计要点
 
@@ -491,7 +493,7 @@
 
 | 类别 | 参数 | 默认值 |
 |---|---|---|
-| 模型 | LLM_MODEL / LLM_FAST_MODEL / RERANK_MODEL | qwen-plus / qwen-flash / qwen3.7-text-rerank |
+| 模型 | LLM_MODEL / LLM_FAST_MODEL / VLM_MODEL / RERANK_MODEL | qwen-plus / qwen-flash / qwen3-vl-plus / qwen3.7-text-rerank |
 | 模型 | LLM_TEMPERATURE | 0.1 |
 | 嵌入 | BGE_M3_PATH / BGE_DEVICE / BGE_FP16 / EMBED_BATCH | 本地路径 / cuda:0 / true / 16 |
 | 切分 | MAX_CHUNK_LEN / MIN_CHUNK_LEN / CHUNK_OVERLAP | 800 / 200 / 50 |
@@ -501,7 +503,7 @@
 | 拒答 | REFUSE_THRESHOLD | 0.3 |
 | 会话 | HISTORY_ROUNDS / CHITCHAT_HISTORY_ROUNDS | 5 / 3 |
 | 认证 | JWT_SECRET / JWT_EXPIRE_HOURS / ADMIN_INIT_USER / ADMIN_INIT_PASSWORD | 见 `.env` / 24h |
-| 开关 | ENABLE_SPARSE / ENABLE_RERANK / ENABLE_STATUS_FILTER | 全部 true |
+| 开关 | ENABLE_SPARSE / ENABLE_RERANK / ENABLE_STATUS_FILTER / ENABLE_IMAGE_CAPTION | 全部 true |
 | 开关(P1) | ENABLE_ENTITY_FILTER / ENABLE_ANSWER_CHECK | MVP 默认 false |
 | 存储 | MILVUS_URL / MONGO_URL / MINIO_ENDPOINT / MYSQL_* | 见 `.env` |
 
@@ -531,7 +533,7 @@
 | 消融对比 | 至少 E1、E3、E4 | E1 / E3 / E4 / E5_no_status 四组 | 达成 |
 | 全链路演示 | 登录分流 → 导入 → 提问全部走通 | 已走通(FastAPI 真实联调通过,含登录分流、批量导入、台账对账与彻底删除) | 达成 |
 | 首字延迟(不阻塞验收) | P50 / P95 目标 ≤ 3 秒 | P50 2213 ms,P95 4157 ms | P95 未达,瓶颈为 `n2` 意图分类与 `n5` 重排 |
-| 资料自动分类(附加) | — | `doc_type` 15/15,`status` 15/15 | 125 个切片入库 |
+| 资料自动分类(附加) | — | `doc_type` 15/15,`status` 15/15 | 127 个切片入库(含多模态图表摘要) |
 | RAGAS 五维(附加,19 题) | — | faithfulness 0.7126 / answer_relevancy 0.7938 / answer_correctness 0.6916 / context_precision 0.8333 / context_recall 0.8947 | 剔除误拒答的 Q12 后依次为 0.7522 / 0.8379 / 0.7077 / 0.8796 / 0.9444 |
 
 > 说明:评测集规模有限、判分为单一 LLM,存在波动;RAGAS 中 Q12(“定投能否保证盈利”)被意图路由为 advice 而拒答,导致其 5 项指标接近 0,已计入 L10 后续迭代。
