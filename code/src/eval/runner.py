@@ -41,11 +41,24 @@ REQUIRED_FIELDS: tuple[str, ...] = (
 )
 
 # 4 组标准消融实验配置（PRD 11.3）：E1 纯稠密基线 / E3 混合检索 / E4 完整版 / E5_no_status 关闭时效过滤
+# 每组都显式锁定扩展检索开关，避免本地 .env 开启 HyDE / 联网搜索后污染消融基准
 EXPERIMENT_CONFIGS: dict[str, dict[str, bool]] = {
-    "E1": {"ENABLE_SPARSE": False, "ENABLE_RERANK": False, "ENABLE_STATUS_FILTER": True},
-    "E3": {"ENABLE_SPARSE": True, "ENABLE_RERANK": False, "ENABLE_STATUS_FILTER": True},
-    "E4": {"ENABLE_SPARSE": True, "ENABLE_RERANK": True, "ENABLE_STATUS_FILTER": True},
-    "E5_no_status": {"ENABLE_SPARSE": True, "ENABLE_RERANK": True, "ENABLE_STATUS_FILTER": False},
+    "E1": {
+        "ENABLE_SPARSE": False, "ENABLE_RERANK": False, "ENABLE_STATUS_FILTER": True,
+        "ENABLE_HYDE": False, "ENABLE_WEB_SEARCH": False,
+    },
+    "E3": {
+        "ENABLE_SPARSE": True, "ENABLE_RERANK": False, "ENABLE_STATUS_FILTER": True,
+        "ENABLE_HYDE": False, "ENABLE_WEB_SEARCH": False,
+    },
+    "E4": {
+        "ENABLE_SPARSE": True, "ENABLE_RERANK": True, "ENABLE_STATUS_FILTER": True,
+        "ENABLE_HYDE": False, "ENABLE_WEB_SEARCH": False,
+    },
+    "E5_no_status": {
+        "ENABLE_SPARSE": True, "ENABLE_RERANK": True, "ENABLE_STATUS_FILTER": False,
+        "ENABLE_HYDE": False, "ENABLE_WEB_SEARCH": False,
+    },
 }
 EXPERIMENT_LABELS: dict[str, str] = {
     "E1": "纯稠密基线（无稀疏、无重排）",
@@ -366,7 +379,7 @@ def _retrieval_root_cause(record: dict) -> str:
     if record.get("is_refused"):
         if record.get("refuse_reason") == "low_confidence":
             return (
-                f"被 n6 无依据拒答（top1_score={record['top1_score']:.4f}，"
+                f"被 n4 无依据拒答（top1_score={record['top1_score']:.4f}，"
                 f"重排保留 {record['reranked_count']} 条）"
             )
         return f"被误判为 {record['intent']} 拒答（{record['refuse_reason']}）"
@@ -473,7 +486,7 @@ def _config_section(groups: list[str]) -> list[str]:
         )
     lines += [
         "",
-        "其余开关保持 `config.base_config` 默认值（`ENABLE_ANSWER_CHECK=False`、`REFUSE_THRESHOLD=0.3`）。",
+        "四组均显式锁定 `ENABLE_HYDE=False`、`ENABLE_WEB_SEARCH=False`；其余开关保持 `config.base_config` 默认值（`ENABLE_ANSWER_CHECK=False`、`REFUSE_THRESHOLD=0.3`）。",
         "",
         "评估口径：",
         "",
@@ -505,7 +518,7 @@ def _compliance_section(groups: list[str], records: list[dict]) -> list[str]:
     if any(not EXPERIMENT_CONFIGS[g]["ENABLE_RERANK"] for g in groups):
         lines += [
             "",
-            "注：关闭重排的实验组没有 rerank 分数可判，`n6` 按设计对非空候选一律放行（避免消融实验被误拒），"
+            "注：关闭重排的实验组没有 rerank 分数可判，`n4_fuse_rerank_gate` 按设计对非空候选一律放行（避免消融实验被误拒），"
             "因此 no_answer 题在这些实验组不会被拒答，该列在无重排组不具可比性。",
         ]
     lines += ["", "### 4.2 混合句拦截明细", ""]
@@ -767,7 +780,7 @@ def _conclusion_section(summaries: dict[str, dict], records: list[dict]) -> list
         honest = sum(1 for r in no_rerank_failures if "未包含" in (r.get("answer") or "") or "无法回答" in (r.get("answer") or ""))
         lines.append(
             f"- **无重排组的 no_answer**：{'、'.join(sorted(no_rerank_groups))} 的 no_answer 题未被拒答是设计使然——"
-            f"关闭重排后 n6 没有 rerank 分数可判，按设计对非空候选一律放行；"
+            f"关闭重排后 n4 没有 rerank 分数可判，按设计对非空候选一律放行；"
             f"这些题中有 {honest} / {len(no_rerank_failures)} 条的回答是“现有资料未包含相关内容”，"
             f"即生成阶段已如实说明无依据，但未走拒答话术。"
         )
