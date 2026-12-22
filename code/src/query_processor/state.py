@@ -21,7 +21,7 @@ class QueryGraphState(TypedDict, total=False):
     original_query: str  # 用户原始提问
     history: list[dict[str, Any]]  # 近 HISTORY_ROUNDS 轮对话 [{"role", "content"}]
     rewritten_query: str  # 指代消解后的标准问题
-    intent: str  # fact / advice / out_of_scope / chitchat
+    intent: str  # 意图路由结果：fact(事实) / advice(投顾建议) / out_of_scope(库外) / chitchat(闲聊)
     doc_type_hint: list[str]  # 意图分类建议的资料类型（仅记录，不做硬过滤）
 
     # ---- 多路并发召回产物（n3a / n3b / n3c → n4 跨路 RRF 融合） ----
@@ -37,11 +37,11 @@ class QueryGraphState(TypedDict, total=False):
     top1_score: float  # 最高分（rerank 分数；降级或消融时为检索分，不参与拒答判定）
     rerank_degraded: bool  # True 表示未走通 rerank（开关关闭或 API 异常降级）
     is_refused: bool  # 是否拒答
-    refuse_reason: str  # advice / out_of_scope / low_confidence / ""
+    refuse_reason: str  # 拒答原因：advice(合规) / out_of_scope(库外) / low_confidence(证据不足) / ""
     prompt_messages: list[dict[str, Any]]  # 组装好的 LLM 消息列表
     raw_answer: str  # LLM 生成的原始回答
     final_answer: str  # 最终回答（含固定话术 / 闲聊回复 / 风险提示）
-    citations: list[dict[str, Any]]  # [{n, file_title, section_path, effective_date, doc_type, snippet, images}]
+    citations: list[dict[str, Any]]  # 引用列表：含编号、标题、章节、生效日期、类型、摘要及关联图片 URL
     check_warnings: list[str]  # 数字后校验告警（不阻塞主流程）
     node_timings_ms: Annotated[dict[str, int], _merge_timings]  # 各节点耗时（支持并发合并）
     error: str  # 异常信息，非空表示本次问答出错

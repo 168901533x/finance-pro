@@ -16,6 +16,7 @@ MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50MB
 
 
 def _file_md5(path: Path) -> str:
+    """按 1MB 分块流式计算文件 MD5，用于文档幂等去重与版本覆盖。"""
     digest = hashlib.md5()
     with path.open("rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):

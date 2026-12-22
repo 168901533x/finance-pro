@@ -71,7 +71,10 @@ def _mark_failed(state: ImportGraphState, error: str) -> None:
 
 
 def _wrap(node_name: str, module: Any, progress: int, label: str, on_progress: Optional[ProgressCallback]):
+    """包装单个导入节点：统一负责进度推送、异常捕获脱敏与失败状态落库。"""
+
     def _run(state: ImportGraphState) -> dict:
+        """执行具体节点；一旦抛异常则截断写入 state['error']，触发短路结束。"""
         _notify(on_progress, node_name, progress, f"开始{label}")
         try:
             return module.run(state) or {}
@@ -89,12 +92,14 @@ def _route(next_node: Optional[str]):
     """条件边：有 error 直接到 END，否则进入下一节点。"""
 
     def _decide(state: ImportGraphState) -> str:
+        """判断当前状态是否出现错误：有错则直接结束，无错则继续下一节点。"""
         return END if state.get("error") else next_node
 
     return _decide
 
 
 def _build_graph(on_progress: Optional[ProgressCallback]):
+    """组装并编译 LangGraph 离线导入状态图（n1 -> n2 -> n2b -> n3 -> n4 -> n6 -> n7）。"""
     builder = StateGraph(ImportGraphState)
     for node_name, module, progress, label in NODES:
         builder.add_node(node_name, _wrap(node_name, module, progress, label, on_progress))

@@ -75,6 +75,7 @@ def _route_after_gate(state: QueryGraphState) -> str:
 
 
 def _build_graph():
+    """组装并编译 LangGraph 在线问答状态图（支持短路路由与多路并发召回扇出/扇入）。"""
     builder = StateGraph(QueryGraphState)
     for name, module in NODES:
         builder.add_node(name, module.run)

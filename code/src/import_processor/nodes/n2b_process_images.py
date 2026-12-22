@@ -25,6 +25,7 @@ _SAFE_IMG_NAME_RE = re.compile(r"[^A-Za-z0-9._\-]")
 
 
 def _safe_img_name(raw_name: str, fallback_idx: int) -> str:
+    """清洗图片文件名：去除路径前缀和非法字符，确保可安全用于 MinIO 对象键与 URL。"""
     name = PurePosixPath(raw_name).name
     cleaned = _SAFE_IMG_NAME_RE.sub("_", name).strip(" .")
     if not cleaned or "." not in cleaned:
@@ -73,8 +74,8 @@ def run(state: ImportGraphState) -> dict:
 
     minio_client.ensure_bucket()
     uploaded_keys: list[str] = []
-    uploaded_map: dict[str, str] = {}  # safe_name -> canonical_url
-    caption_cache: dict[str, tuple[bool, str]] = {}  # safe_name -> (skipped_as_logo, caption)
+    uploaded_map: dict[str, str] = {}  # 安全图片名 -> 规范访问链接（避免同图重复上传）
+    caption_cache: dict[str, tuple[bool, str]] = {}  # 安全图片名 -> (是否判定为Logo跳过, 图表摘要)
     caption_count = 0
 
     out_parts: list[str] = []

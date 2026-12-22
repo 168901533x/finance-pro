@@ -63,6 +63,7 @@ def _rrf_fuse(lists: list[list[dict[str, Any]]], k: int, limit: int) -> list[dic
 
 
 def _degraded_rerank(chunks: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], float, bool]:
+    """重排关闭或 API 异常时的降级策略：直接按 RRF 融合顺序截取前 FALLBACK_TOPK 条。"""
     kept = [dict(c) for c in chunks[:FALLBACK_TOPK]]
     top1 = float(chunks[0].get("score") or 0.0) if chunks else 0.0
     return kept, top1, True

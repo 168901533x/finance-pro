@@ -59,6 +59,7 @@
     return (bytes / 1024 / 1024).toFixed(1) + ' MB';
   }
 
+  /* 渲染待导入文件队列与各文件状态（单文件支持改标题，多文件自动用原名串行入库） */
   function renderQueue() {
     var count = queueItems.length;
     dropzone.classList.toggle('has-file', count > 0);
@@ -126,6 +127,7 @@
     fileQueueEl.appendChild(list);
   }
 
+  /* 将选中的文件去重后追加到待导入队列 */
   function addFiles(fileList) {
     if (isUploading || !fileList || !fileList.length) { return; }
     // 如果上一批已全部跑完，再次选文件时自动开启新队列
@@ -155,6 +157,7 @@
 
   /* ---------- KPI 全库统计（不受下方筛选条件影响） ---------- */
 
+  /* 根据全库台账数据刷新顶部 KPI 统计卡片（总文档、生效中、已下线、Milvus 实际切片数） */
   function updateKpiFromItems(items) {
     var effective = 0;
     var expired = 0;
@@ -183,6 +186,7 @@
 
   /* ---------- 上传与导入进度（支持单文件与多文件串行批量导入） ---------- */
 
+  /* 执行单个文件的上传并订阅 /api/import/progress/{task_id} 的 fetch SSE 实时节点进度 */
   async function uploadSingleItem(item, index, total, sharedOverrides) {
     var form = new FormData();
     form.append('file', item.file);
@@ -255,6 +259,7 @@
     return outcome;
   }
 
+  /* 批量导入主入口：按队列顺序逐个串行上传并入库，每完成一份即时刷新台账与 KPI */
   async function upload() {
     if (!queueItems.length) {
       setMessage(uploadMessage, '请先选择需要导入的文件', true);

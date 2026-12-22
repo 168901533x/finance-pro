@@ -84,6 +84,7 @@
 
   /* ---------- 纯 DOM 安全渲染（严禁 innerHTML） ---------- */
 
+  /* 创建带类名与纯文本内容的 DOM 节点，统一避免 innerHTML 注入风险 */
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) { node.className = className; }
@@ -91,6 +92,7 @@
     return node;
   }
 
+  /* 解析正文中的 [n] 引用角标并渲染为可点击按钮，点击后定位对应来源卡片 */
   function appendCitationNodes(parent, text) {
     text.split(/(\[\d+\])/g).forEach(function (part) {
       var m = /^\[(\d+)\]$/.exec(part);
@@ -106,6 +108,7 @@
     });
   }
 
+  /* 解析行内 Markdown（加粗 **...**、行内代码 `...`）并嵌套处理引用角标 */
   function appendInlineNodes(parent, text) {
     text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).forEach(function (part) {
       if (!part) { return; }
@@ -296,6 +299,7 @@
     if (handlers[event]) { handlers[event](data); }
   }
 
+  /* 核心 fetch SSE 流读取器：逐块解码响应流，按双换行(\n\n)切分事件并分发回调 */
   async function readSSE(response, handlers) {
     var reader = response.body.getReader();
     var decoder = new TextDecoder('utf-8');

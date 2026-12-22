@@ -25,6 +25,7 @@ SUMMARY_FIELDS: tuple[str, ...] = ("chunk_id", "doc_id", "file_title", "section_
 
 
 def _summarize(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """裁剪切片字段用于 qa_logs 归档，避免把大段正文重复写入日志集合。"""
     summary: list[dict[str, Any]] = []
     for chunk in chunks or []:
         item = {field: chunk.get(field) for field in SUMMARY_FIELDS}
@@ -35,6 +36,7 @@ def _summarize(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _total_latency_ms(config: RunnableConfig, timings: dict[str, int]) -> int:
+    """计算本次问答端到端总耗时（毫秒）；缺失起点时间戳时退化为各节点耗时之和。"""
     started_at = configurable(config).get("_started_at")
     if isinstance(started_at, (int, float)):
         return int((time.perf_counter() - started_at) * 1000)
@@ -42,6 +44,7 @@ def _total_latency_ms(config: RunnableConfig, timings: dict[str, int]) -> int:
 
 
 def _save_history(state: QueryGraphState) -> None:
+    """按 session_id 与 user_id 将本轮用户提问与助手回答追加写入 chat_history。"""
     final_answer = str(state.get("final_answer") or "").strip()
     if not final_answer:
         logger.warning("final_answer 为空，跳过写入 chat_history")
@@ -61,6 +64,7 @@ def _save_history(state: QueryGraphState) -> None:
 
 
 def _save_log(state: QueryGraphState, config: RunnableConfig, timings: dict[str, int]) -> None:
+    """将完整的路由、召回、精排、拒答状态及耗时追踪记录写入 qa_logs。"""
     mongo_client.save_qa_log(
         {
             "trace_id": state.get("trace_id"),

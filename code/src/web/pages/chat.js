@@ -75,6 +75,7 @@
 
   function storageKey() { return 'sessions_' + Auth.userId(); }
 
+  /* 从 localStorage 读取当前登录用户的会话列表 */
   function loadSessions() {
     try {
       sessions = JSON.parse(localStorage.getItem(storageKey()) || '[]');
@@ -108,6 +109,7 @@
     });
   }
 
+  /* 新建一条会话并立即切换为当前活跃会话 */
   function createSession() {
     var session = { id: newSessionId(), title: '新对话', updatedAt: Date.now() };
     sessions.unshift(session);
@@ -146,6 +148,7 @@
     scrollToBottom();
   }
 
+  /* 创建助手回复气泡（含进度条、流式正文、数字校验告警与引用证据卡片容器） */
   function createAssistantBubble() {
     var row = el('div', 'message assistant');
     row.appendChild(createAiAvatar());
@@ -262,6 +265,7 @@
     sendBtn.classList.toggle('is-busy', value);
   }
 
+  /* 切换历史会话：向后端拉取该会话的聊天记录（后端会校验 user_id 防水平越权） */
   async function selectSession(id) {
     if (busy) { return; }
     currentId = id;
@@ -280,6 +284,7 @@
     scrollToBottom();
   }
 
+  /* 清空当前会话在 MongoDB 中的历史记录 */
   async function clearSession() {
     if (busy || !currentId) { return; }
     if (messagesEl.children.length > 0 && !window.confirm('确定清空当前会话的历史记录吗？')) {
@@ -296,6 +301,7 @@
     appendSystem('已清空当前会话历史（共移除 ' + data.deleted + ' 条记录）');
   }
 
+  /* 发送用户提问：通过 fetch SSE 连接 /api/chat/stream，实时接收进度、打字机正文与引用卡片 */
   async function send(query) {
     if (busy || !query) { return; }
     if (!currentId) { createSession(); }

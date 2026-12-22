@@ -67,18 +67,22 @@ async def _stream_answer(payload: ChatStreamRequest, user_id: int, started: floa
     queue: asyncio.Queue = asyncio.Queue()
 
     def put(item: tuple[str, Any]) -> None:
+        """线程安全地把后台工作线程的事件推入 asyncio 队列。"""
         try:
             loop.call_soon_threadsafe(queue.put_nowait, item)
         except RuntimeError:  # 事件循环已关闭（服务退出），丢弃即可
             pass
 
     def on_progress(node: str, message: str) -> None:
+        """接收问答图节点进度回调，转为 SSE progress 事件。"""
         put(("progress", {"node": node, "message": message}))
 
     def on_token(delta: str) -> None:
+        """接收大模型流式吐字回调，转为 SSE delta 事件。"""
         put(("delta", {"text": delta}))
 
     def worker() -> None:
+        """在独立后台线程中执行同步 LangGraph 问答主链路，避免阻塞事件循环。"""
         try:
             state = run_query(
                 payload.query,
