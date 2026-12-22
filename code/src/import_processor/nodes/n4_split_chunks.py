@@ -1,6 +1,7 @@
 """n4 差异化切分：按 doc_type 切块，补齐 Milvus 所需标量字段并做长度安全截断。"""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from config.milvus_config import CHUNKS_COLLECTION
@@ -11,6 +12,9 @@ from tool.exceptions import ParseError
 from tool.logger import get_logger
 
 logger = get_logger(__name__)
+
+# 向量化前剥离 Markdown 图片 URL（保留 content 里的原链接与图表摘要），防止 32 位 md5 路径污染稀疏向量
+_IMG_LINK_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)\s*")
 
 # fin_chunks 中 VARCHAR 字段的长度上限（按 UTF-8 字节计，宁可多截也不报错）
 _FIELD_MAX_BYTES = {
@@ -69,6 +73,8 @@ def run(state: ImportGraphState) -> dict:
         )
         if with_entity_names:
             chunk["entity_names"] = []
+        if chunk.get("embed_text"):
+            chunk["embed_text"] = _IMG_LINK_RE.sub("", str(chunk["embed_text"])).strip()
         for field, limit in _FIELD_MAX_BYTES.items():
             chunk[field] = _truncate(str(chunk.get(field, "")), limit)
 

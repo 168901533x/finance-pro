@@ -4,7 +4,7 @@
 
 ## 核心特性
 
-- **离线导入图（LangGraph，6 个已实现节点）**：MinerU(PDF) / python-docx(DOCX) / 直读(MD、TXT) → `qwen-flash` 自动判定 `doc_type` 与 `status / effective_date / source_org` → 4 套差异化切分 → 本地 `bge-m3` 稠密+稀疏双向量 → 按 `file_md5` 幂等写入 Milvus。资料无需人工分目录，15 份混放资料自动分类准确率 **15/15**。
+- **离线导入图（LangGraph，7 个已实现节点）**：MinerU(PDF) / python-docx(DOCX) / 直读(MD、TXT) 提取正文与图片 → `n2b_process_images`（过滤小图标/Logo、上传 MinIO、规范 `/api/images/` 链接、结合文档标题+章节+前后300字上下文调 `qwen3-vl-plus` 生成图表摘要）→ `qwen-flash` 自动判定 `doc_type` 与 `status / effective_date / source_org` → 4 套差异化切分（`embed_text` 自动剥离 URL 噪音）→ 本地 `bge-m3` 稠密+稀疏双向量 → 按 `file_md5` 幂等写入 Milvus（15 份混放资料自动分类 **15/15**，127 条切片）。
 - **在线问答图（LangGraph，10 个已实现节点 + 3 处条件路由）**：多轮改写 → 规则优先 + LLM 意图分类（`fact / advice / out_of_scope / chitchat`）→ `n2b_chitchat` 独立闲聊 / 合规拒答 / MongoDB 有效 `doc_id` 过滤 + Milvus 混合检索（稠密+稀疏+RRF）→ `qwen3.7-text-rerank` 精排 + 断崖截断 → 低置信度拒答 → `qwen-plus` 强制 `[n]` 引用流式生成。
 - **登录与角色隔离**：MySQL `users` + JWT(HS256) + PBKDF2-SHA256 加盐哈希；`user` 只能问答且会话按 `user_id` 隔离（越权 `403`），`admin` 可进入知识库管理页。
 - **知识库管理页（仅 admin）**：多文件批量上传（串行队列 + SSE 实时进度）、资料台账（**读时与 Milvus 实时对账**，向量缺失自动置为失效）、下线 / 恢复上线、**彻底删除（Milvus → MongoDB → MinIO 三库联动）**。
@@ -26,7 +26,7 @@
 
 ## 技术栈
 
-FastAPI + fetch SSE + JWT · LangGraph · Qwen（`qwen-plus` 生成 / `qwen-flash` 改写、意图、分类、闲聊、判分 / `qwen3.7-text-rerank` 重排）· `bge-m3` 本地 GPU 双向量 · MinerU · Milvus / MongoDB / MinIO / MySQL（虚拟机 Docker）· RAGAS 0.4.4
+FastAPI + fetch SSE + JWT · LangGraph · Qwen（`qwen-plus` 生成 / `qwen-flash` 改写、意图、分类、闲聊、判分 / `qwen3-vl-plus` 图表识别 / `qwen3.7-text-rerank` 重排）· `bge-m3` 本地 GPU 双向量 · MinerU · Milvus / MongoDB / MinIO / MySQL（虚拟机 Docker）· RAGAS 0.4.4
 
 ## 目录结构
 
@@ -80,14 +80,15 @@ python code/scripts/run_ragas.py               # RAGAS 五维评测（E4，19 �
 
 两类评测均会调用大模型接口产生费用；RAGAS 评测全程 `persist=False`，不写入 `chat_history` / `qa_logs`。
 
-## 接口一览（共 12 个，`/api/*`）
+## 接口一览（共 13 个，`/api/*`）
 
 | 模块 | 接口 | 权限 |
 |---|---|---|
 | 认证 | `POST /auth/register`、`POST /auth/login`、`GET /auth/me` | 公开 / 公开 / 登录用户 |
 | 导入 | `POST /import/upload`、`GET /import/progress/{task_id}`（SSE） | admin |
-| 资料 | `GET /documents`（含 Milvus 对账）、`PATCH /documents/{doc_id}/status`、`DELETE /documents/{doc_id}`（三库联动） | admin |
-| 问答 | `POST /chat/stream`（SSE）、`GET` / `DELETE /chat/history/{session_id}` | user / admin（历史越权 `403`） |
+| 资料 | `GET /documents`（含 Milvus 对账）、`PATCH /documents/{doc_id}/status`、`DELETE /documents/{doc_id}`（三库联动含图片） | admin |
+| 图表 | `GET /images/{file_md5}/{img_name}`（MinIO 图表代理，校验路径防穿越） | 公开（供引用卡片渲染原图） |
+| 问答 | `POST /chat/stream`（SSE，引用附带图表缩略图）、`GET` / `DELETE /chat/history/{session_id}` | user / admin（历史越权 `403`） |
 | 健康 | `GET /health`（Milvus / MongoDB / MinIO / MySQL / bge-m3） | 公开 |
 
 ## 设计取舍（简述）

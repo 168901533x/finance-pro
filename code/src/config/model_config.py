@@ -16,6 +16,7 @@ OPENAI_API_BASE = (
 )
 LLM_MODEL = "qwen-plus"
 LLM_FAST_MODEL = "qwen-flash"
+VLM_MODEL = os.getenv("VLM_MODEL", "").strip() or "qwen3-vl-plus"
 # 重排模型：qwen3.7-text-rerank（gte-rerank 在当前百炼账号下返回 403 AccessDenied）
 RERANK_MODEL = "qwen3.7-text-rerank"
 LLM_TEMPERATURE = 0.1

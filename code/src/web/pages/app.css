@@ -1625,6 +1625,30 @@ td.nowrap { white-space: nowrap; }
   color: var(--danger);
   background: var(--danger-bg);
 }
+.citation-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.citation-img-link {
+  display: inline-block;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.citation-img-link:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+.citation-img {
+  display: block;
+  max-width: 200px;
+  max-height: 130px;
+  object-fit: contain;
+}
 .empty-row { padding: 32px; color: var(--muted); text-align: center; }
 
 @media (max-width: 920px) {

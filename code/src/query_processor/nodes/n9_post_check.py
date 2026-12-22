@@ -33,6 +33,8 @@ _CITATION_SPLIT_RE = re.compile(r"[,，、]")
 _DATE_RE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{4}年\d{1,2}月(?:\d{1,2}日)?")
 _NUMBER_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?%?")
 _LIST_MARK_RE = re.compile(r"(?m)^\s*\d+[.、)）]\s*")
+_IMG_URL_RE = re.compile(r"/api/images/[0-9a-fA-F]{32}/[A-Za-z0-9._\-]+")
+_IMG_MD_RE = re.compile(r"!\[[^\]]*\]\(/api/images/[0-9a-fA-F]{32}/[A-Za-z0-9._\-]+\)\s*")
 
 
 def _cited_numbers(answer: str, total: int) -> list[int]:
@@ -53,7 +55,9 @@ def _build_citations(chunks: list[dict[str, Any]], cited: list[int]) -> list[dic
     for n in numbers:
         chunk = chunks[n - 1]
         content = str(chunk.get("content") or "").strip()
-        snippet = content[:SNIPPET_MAX_CHARS] + ("…" if len(content) > SNIPPET_MAX_CHARS else "")
+        images = list(dict.fromkeys(_IMG_URL_RE.findall(content)))
+        clean_preview = _IMG_MD_RE.sub("", content).strip()
+        snippet = clean_preview[:SNIPPET_MAX_CHARS] + ("…" if len(clean_preview) > SNIPPET_MAX_CHARS else "")
         citations.append(
             {
                 "n": n,
@@ -62,6 +66,7 @@ def _build_citations(chunks: list[dict[str, Any]], cited: list[int]) -> list[dic
                 "effective_date": str(chunk.get("effective_date") or ""),
                 "doc_type": str(chunk.get("doc_type") or ""),
                 "snippet": snippet,
+                "images": images,
             }
         )
     return citations
