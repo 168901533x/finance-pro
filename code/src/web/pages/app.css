@@ -730,6 +730,34 @@ label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.session-delete {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.session-item:hover .session-delete,
+.session-item.active .session-delete,
+.session-delete:focus-visible {
+  opacity: 1;
+}
+.session-delete:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+@media (hover: none) {
+  .session-delete { opacity: 0.75; }
+}
 .session-item::before {
   content: "";
   width: 6px;

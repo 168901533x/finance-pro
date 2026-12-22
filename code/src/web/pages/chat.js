@@ -42,6 +42,7 @@
   var sessions = [];
   var currentId = null;
   var busy = false;
+  var deleting = false;
 
   /* ---------- 轻量纯 DOM SVG 图标 ---------- */
 
@@ -100,6 +101,25 @@
     return sessions.filter(function (item) { return item.id === id; })[0];
   }
 
+  function createDeleteButton(session) {
+    var btn = el('button', 'session-delete');
+    btn.type = 'button';
+    btn.title = '删除会话';
+    btn.setAttribute('aria-label', '删除会话：' + (session.title || '新对话'));
+    btn.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="3 6 5 6 21 6"/>' +
+      '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>' +
+      '<path d="M10 11v6"/><path d="M14 11v6"/>' +
+      '</svg>';
+    btn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      deleteSession(session.id);
+    });
+    return btn;
+  }
+
   function renderSessionList() {
     sessionListEl.textContent = '';
     sessions.forEach(function (session) {
@@ -107,6 +127,7 @@
       var item = el('li', 'session-item' + (session.id === currentId ? ' active' : ''));
       item.title = title;
       item.appendChild(el('span', 'session-item-text', title));
+      item.appendChild(createDeleteButton(session));
       item.addEventListener('click', function () { selectSession(session.id); });
       sessionListEl.appendChild(item);
     });
@@ -282,6 +303,45 @@
     list.forEach(appendHistory);
     updateEmptyHint();
     scrollToBottom();
+  }
+
+  async function deleteSession(id) {
+    if (busy || deleting || !id) { return; }
+    var session = findSession(id);
+    if (!session) { return; }
+    var title = session.title || '新对话';
+    if (!window.confirm('确定删除会话“' + title + '”吗？删除后将无法恢复。')) {
+      return;
+    }
+    deleting = true;
+    try {
+      var res = await Auth.fetch('/api/chat/history/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (res.status === 401) { Auth.clear(); location.replace('login.html'); return; }
+      if (!res.ok) {
+        appendSystem(await KB.readError(res));
+        return;
+      }
+    } catch (err) {
+      appendSystem('网络异常，删除会话失败');
+      return;
+    } finally {
+      deleting = false;
+    }
+
+    sessions = sessions.filter(function (item) { return item.id !== id; });
+    saveSessions();
+    if (id === currentId) {
+      currentId = null;
+      messagesEl.textContent = '';
+      updateEmptyHint();
+      if (sessions.length) {
+        await selectSession(sessions[0].id);
+      } else {
+        createSession();
+      }
+    } else {
+      renderSessionList();
+    }
   }
 
   async function clearSession() {
