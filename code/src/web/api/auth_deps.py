@@ -23,6 +23,7 @@ _bearer = HTTPBearer(auto_error=False)  # auto_error=False：缺 Token 时由我
 
 
 def _unauthorized(message: str) -> HTTPException:
+    """构造标准 401 未认证异常响应（携带 WWW-Authenticate: Bearer 头）。"""
     return HTTPException(
         status_code=401,
         detail=message,

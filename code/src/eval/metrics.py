@@ -95,7 +95,7 @@ def has_expired_chunk(chunks: list[dict]) -> bool:
     return False
 
 
-# ---------------- LLM-as-a-Judge ----------------
+# ---------------- 大模型自动判分（LLM-as-a-Judge） ----------------
 
 
 def _judge_json(messages: list[dict], validate) -> dict[str, Any]:

@@ -32,6 +32,7 @@ _TABLE_SEP_RE = re.compile(r"^\|\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|$")
 
 
 def _chunk(content: str, section_path: str) -> dict:
+    """构造单条切片的基础字典结构（正文、章节路径、分段序号）。"""
     return {"content": content, "section_path": section_path, "part": 1}
 
 
@@ -303,13 +304,14 @@ def _split_table(text: str, max_len: int) -> list[str]:
 
 
 def _parent_path(section_path: str) -> str:
+    """提取章节路径的上一级父标题（用于同父级短块合并）。"""
     return section_path.rsplit(" > ", 1)[0] if " > " in section_path else ""
 
 
 def _split_by_sections(text: str, cn_headings: bool, scope: str) -> list[dict]:
     """按小节切块：超长块递归切分，短块按 scope（"section" 同小节 / "parent" 同父标题）向后合并。"""
     max_len, min_len, overlap = base_config.MAX_CHUNK_LEN, base_config.MIN_CHUNK_LEN, base_config.CHUNK_OVERLAP
-    units: list[tuple[str, str, str]] = []  # (section_path, kind, text)
+    units: list[tuple[str, str, str]] = []  # 元素为 (章节路径, 块类型text/table, 文本内容)
     for path, paras in _parse_sections(text, cn_headings):
         for lines in paras:
             for kind, block in _paragraph_blocks(lines):
@@ -323,7 +325,7 @@ def _split_by_sections(text: str, cn_headings: bool, scope: str) -> list[dict]:
     def same_scope(a: str, b: str) -> bool:
         return a == b if scope == "section" else _parent_path(a) == _parent_path(b)
 
-    merged: list[list[str]] = []  # [section_path, kind, text]
+    merged: list[list[str]] = []  # 元素为 [章节路径, 块类型, 合并后文本]
     acc_path, acc_text = "", ""
 
     def flush() -> None:

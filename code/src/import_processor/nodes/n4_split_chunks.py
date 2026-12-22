@@ -32,6 +32,7 @@ _FIELD_MAX_BYTES = {
 
 
 def _truncate(text: str, max_bytes: int) -> str:
+    """按 UTF-8 字节上限安全截断字符串，防止超长写入 Milvus VARCHAR 字段报错。"""
     raw = text.encode("utf-8")
     if len(raw) <= max_bytes:
         return text

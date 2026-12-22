@@ -19,6 +19,7 @@ def _cache_dir() -> Path:
 
 
 def _load_cached_images(img_dir: Path) -> dict[str, bytes]:
+    """从本地缓存目录加载已提取的内嵌图片字节，供 n2b 复用。"""
     images: dict[str, bytes] = {}
     if not img_dir.is_dir():
         return images
@@ -32,6 +33,7 @@ def _load_cached_images(img_dir: Path) -> dict[str, bytes]:
 
 
 def _save_cached_images(img_dir: Path, images: dict[str, bytes]) -> None:
+    """将本次解析提取的图片落盘到本地缓存目录，避免重复调用 MinerU。"""
     if not images:
         return
     try:

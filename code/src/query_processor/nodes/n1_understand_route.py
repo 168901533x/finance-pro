@@ -43,6 +43,7 @@ REFUSE_TEXTS: dict[str, str] = {
 
 
 def _normalize_history(messages: Any) -> list[dict[str, str]]:
+    """清洗多轮会话历史：仅保留合法角色且内容非空的消息。"""
     normalized: list[dict[str, str]] = []
     for message in messages or []:
         if not isinstance(message, dict):
@@ -55,6 +56,7 @@ def _normalize_history(messages: Any) -> list[dict[str, str]]:
 
 
 def _load_history(session_id: str, user_id: Any) -> list[dict[str, str]]:
+    """从 MongoDB 拉取当前会话近 HISTORY_ROUNDS 轮对话；读库异常时降级为空历史。"""
     try:
         messages = mongo_client.get_chat_history(
             session_id, user_id, limit=base_config.HISTORY_ROUNDS * 2
@@ -66,6 +68,7 @@ def _load_history(session_id: str, user_id: Any) -> list[dict[str, str]]:
 
 
 def _rewrite(original_query: str, history: list[dict[str, str]]) -> str:
+    """结合历史对话做指代消解与问题补全；改写失败时降级返回原问题。"""
     try:
         raw = llm_client.fast_complete(
             build_rewrite_messages(original_query, history), json_mode=True
@@ -78,6 +81,7 @@ def _rewrite(original_query: str, history: list[dict[str, str]]) -> str:
 
 
 def _hit_advice_keyword(*texts: str) -> Optional[str]:
+    """规则优先合规检查：命中投资建议/荐股/保本收益关键词立即返回命中词。"""
     for text in texts:
         for keyword in ADVICE_KEYWORDS:
             if keyword in (text or ""):
@@ -86,6 +90,7 @@ def _hit_advice_keyword(*texts: str) -> Optional[str]:
 
 
 def _classify(rewritten_query: str) -> Optional[tuple[str, list[str]]]:
+    """调用快速模型做四路意图分类并提取建议资料类型；异常时降级为 fact。"""
     try:
         raw = llm_client.fast_complete(build_intent_messages(rewritten_query), json_mode=True)
         data = parse_json_object(raw)

@@ -13,6 +13,7 @@
   var authPanel = document.getElementById('authPanel');
   var entryPanel = document.getElementById('entryPanel');
 
+  /* 在登录/注册面板上方展示成功或错误提示条 */
   function showMessage(text, isError) {
     messageBox.textContent = text;
     messageBox.classList.toggle('error', !!isError);
@@ -20,6 +21,7 @@
     messageBox.hidden = false;
   }
 
+  /* 切换登录 / 注册表单页签 */
   function switchTab(mode) {
     var isLogin = mode === 'login';
     tabLogin.classList.toggle('active', isLogin);
@@ -47,6 +49,7 @@
     });
   });
 
+  /* 登录/注册成功后保存 JWT，并按角色分流：admin 展示入口选择，user 直达问答页 */
   function route(data) {
     Auth.save(data);
     if (data.role === 'admin') {
@@ -57,6 +60,7 @@
     }
   }
 
+  /* 提交登录或注册表单到后端鉴权接口，成功后进入角色分流 */
   async function submit(url, username, password, button, fallback) {
     button.disabled = true;
     messageBox.hidden = true;

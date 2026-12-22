@@ -41,6 +41,7 @@ _IMG_MD_RE = re.compile(r"!\[[^\]]*\]\(/api/images/[0-9a-fA-F]{32}/[A-Za-z0-9._\
 
 
 def _cited_numbers(answer: str, total: int) -> list[int]:
+    """从回答正文中解析所有合法的引用角标编号（支持 [1] 及 [1,2] / [1、2] 组合）。"""
     cited: list[int] = []
     for group in _CITATION_GROUP_RE.findall(answer or ""):
         for part in _CITATION_SPLIT_RE.split(group):
@@ -51,6 +52,7 @@ def _cited_numbers(answer: str, total: int) -> list[int]:
 
 
 def _build_citations(chunks: list[dict[str, Any]], cited: list[int]) -> list[dict[str, Any]]:
+    """构建前端引用卡片数据：提取来源元信息、纯文本摘要及关联图表 URL。"""
     numbers = cited or list(range(1, len(chunks) + 1))
     citations: list[dict[str, Any]] = []
     for n in numbers:
@@ -74,6 +76,7 @@ def _build_citations(chunks: list[dict[str, Any]], cited: list[int]) -> list[dic
 
 
 def _needs_risk_warning(state: QueryGraphState, cited_chunks: list[dict[str, Any]], answer: str) -> bool:
+    """判断本轮回答是否涉及基金/理财/风险揭示类内容，决定是否追加金融风险提示语。"""
     if any(chunk.get("doc_type") in RISK_DOC_TYPES for chunk in cited_chunks):
         return True
     text = "\n".join(
@@ -83,6 +86,7 @@ def _needs_risk_warning(state: QueryGraphState, cited_chunks: list[dict[str, Any
 
 
 def _check_numbers(answer: str, chunks: list[dict[str, Any]]) -> list[str]:
+    """回答后置数字核验：检查回答中出现的数值是否能在引用原文中找到，未命中则记录告警。"""
     source = "\n".join(
         f"{c.get('content') or ''}\n{c.get('effective_date') or ''}\n{c.get('file_title') or ''}"
         for c in chunks
