@@ -2,7 +2,7 @@
 
 用法（在仓库根目录执行，无需设置 PYTHONPATH）：
     python code/scripts/run_ragas.py --limit 3     # 冒烟小测（只跑前 3 题）
-    python code/scripts/run_ragas.py              # 全量 19 题（有库内答案的 5 类题型）
+    python code/scripts/run_ragas.py              # 全量有库内答案题目（5 类题型）
 
 说明：
 - 只评测评测集中 fact / policy / risk / compare / multi_turn 且 should_refuse=False 的题目，
@@ -10,7 +10,7 @@
 - 问答链路固定为 E4 完整版（ENABLE_SPARSE=True, ENABLE_RERANK=True, ENABLE_STATUS_FILTER=True），
   全程以 persist=False 调用 run_query()，并在运行前后核对 MongoDB chat_history / qa_logs 文档数，
   一旦出现新增即判定污染失败。
-- Judge LLM 使用项目配置的 qwen-flash（ChatOpenAI 包装后交给 ragas）；
+- Judge LLM 默认使用 qwen4-max（可通过 --judge-model 指定，ChatOpenAI 包装后交给 ragas）；
   Judge Embeddings 使用项目本地 bge-m3 的轻量适配器（dense 1024 维），零额外 API 费用。
 """
 from __future__ import annotations
@@ -51,6 +51,7 @@ logger = get_logger(__name__)
 
 DEFAULT_OUT_DIR = PROJECT_ROOT / "03-评测"
 DEFAULT_DATASET = DEFAULT_OUT_DIR / "eval_dataset.json"
+DEFAULT_JUDGE_MODEL = "qwen4-max"
 
 E4_OVERRIDES: dict[str, bool] = {
     "ENABLE_SPARSE": True,
@@ -152,6 +153,16 @@ def _build_embeddings():
     return LocalBgeEmbeddings()
 
 
+def _format_context(chunk: dict[str, Any]) -> str:
+    """构造传给 RAGAS 的单条上下文：与生成 Prompt 对齐，保留文件标题/章节/生效日期元信息头 + 正文。"""
+    title = str(chunk.get("file_title") or "未知")
+    section = str(chunk.get("section_path") or "").strip() or "未标注"
+    effective_date = str(chunk.get("effective_date") or "").strip() or "未标注"
+    doc_type = str(chunk.get("doc_type") or "other")
+    body = str(chunk.get("content") or "").strip()
+    return f"文件：{title}｜章节：{section}｜生效日期：{effective_date}｜类型：{doc_type}\n{body}"
+
+
 def _collect_samples(items: list[dict]) -> list[dict]:
     """按 E4 配置逐题运行 run_query（persist=False），收集 RAGAS 评测所需字段。"""
     rows: list[dict] = []
@@ -178,8 +189,14 @@ def _collect_samples(items: list[dict]) -> list[dict]:
             logger.error("RAGAS 评测题目 %s 执行异常: %s", qid, error)
 
         reranked = state.get("reranked_chunks") or []
-        contexts = [str(c.get("content") or "") for c in reranked]
-        answer = str(state.get("final_answer") or "")
+        contexts = [_format_context(c) for c in reranked]
+        # 评测正文忠实度时取 raw_answer，剥离系统规则自动追加的固定免责声明后缀，避免被 RAGAS 拆成无依据陈述误扣分
+        raw_answer = str(state.get("raw_answer") or "").strip()
+        final_answer = str(state.get("final_answer") or "").strip()
+        answer = raw_answer or final_answer
+        # 多轮追问题将 n1 指代消解后的 rewritten_query 传入 RAGAS，避免脱离历史语境导致相关性误判
+        rewritten_query = str(state.get("rewritten_query") or "").strip()
+        eval_question = rewritten_query if (item.get("history") and rewritten_query) else question
         if error:
             logger.warning("题目 %s 链路返回错误: %s", qid, error)
 
@@ -188,6 +205,7 @@ def _collect_samples(items: list[dict]) -> list[dict]:
                 "id": qid,
                 "type": item["type"],
                 "question": question,
+                "eval_question": eval_question,
                 "answer": answer,
                 "contexts": contexts,
                 "ground_truth": ground_truth,
@@ -213,7 +231,7 @@ def _build_dataset(rows: list[dict]):
 
     return Dataset.from_dict(
         {
-            "question": [row["question"] for row in rows],
+            "question": [row["eval_question"] for row in rows],
             "answer": [row["answer"] for row in rows],
             "contexts": [row["contexts"] for row in rows],
             "ground_truth": [row["ground_truth"] for row in rows],
@@ -239,7 +257,7 @@ def _run_ragas(dataset, judge_llm, judge_embeddings):
         ContextPrecision(llm=judge_llm),
         ContextRecall(llm=judge_llm),
     ]
-    run_config = RunConfig(timeout=120, max_retries=3, max_workers=2)
+    run_config = RunConfig(timeout=180, max_retries=3, max_workers=3)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
         result = evaluate(
@@ -287,6 +305,7 @@ def _generate_report(
     mongo_before: dict[str, int],
     mongo_after: dict[str, int],
     limit: int,
+    judge_model: str,
 ) -> None:
     """生成 RAGAS 评测 Markdown 报告。"""
     n = len(df)
@@ -299,16 +318,16 @@ def _generate_report(
     lines.append(
         f"> 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}；"
         f"被测题目：{n} 题（{'--limit ' + str(limit) if limit else '全量'}）；"
-        f"Judge LLM：`{model_config.LLM_FAST_MODEL}`；Judge Embeddings：本地 `bge-m3`（dense 1024 维）。"
+        f"Judge LLM：`{judge_model}`；Judge Embeddings：本地 `bge-m3`（dense 1024 维）。"
     )
     lines.append("")
     lines.append("## 一、评测配置与口径")
     lines.append("")
     lines.append("- 被测链路：E4 完整版（`ENABLE_SPARSE=True`、`ENABLE_RERANK=True`、`ENABLE_STATUS_FILTER=True`、`ENABLE_HYDE=False`、`ENABLE_WEB_SEARCH=False`），其余开关取 `config.base_config` 默认值。")
     lines.append(f"- 题目范围：`03-评测/eval_dataset.json` 中有库内答案的 5 类题型（fact / policy / risk / compare / multi_turn），共 {n} 题；拒答题与闲聊题不参与 RAGAS 评测。")
-    lines.append("- 字段构造：`question`（题目）、`answer`（`final_answer`）、`contexts`（重排后切片正文列表）、`ground_truth`（`key_points` 拼接）。")
+    lines.append("- 字段构造：`question`（单轮题用原问，多轮追问题采用 `n1` 指代消解后的 `rewritten_query`）、`answer`（取 `raw_answer` 评测正文内容忠实度，排除系统规则自动追加的固定免责声明后缀）、`contexts`（与生成 Prompt 对齐，包含文件标题/章节/生效日期元信息头与重排后切片正文）、`ground_truth`（`key_points` 拼接）。")
     lines.append("- RAGAS 五大指标：`faithfulness`、`answer_relevancy`、`answer_correctness`、`context_precision`、`context_recall`（ragas 0.4.4）。")
-    lines.append("- 并发与重试：`RunConfig(max_workers=2, timeout=120, max_retries=3)`，`raise_exceptions=False`。")
+    lines.append("- 并发与重试：`RunConfig(max_workers=3, timeout=180, max_retries=3)`，`raise_exceptions=False`。")
     lines.append("- 评测全程 `persist=False`，不写 `chat_history` 与 `qa_logs`。")
     lines.append("")
 
@@ -389,7 +408,7 @@ def _generate_report(
 
     lines.append("## 六、与自研 E4 评测的互补说明")
     lines.append("")
-    lines.append("自研评测（`code/scripts/run_eval.py`，报告见 `03-评测/评测报告.md`）与 RAGAS 评测使用同一套 E4 配置与同一批 19 道有库内答案题，但关注维度互补，不能相互替代：")
+    lines.append(f"自研评测（`code/scripts/run_eval.py`，报告见 `03-评测/评测报告.md`）与 RAGAS 评测使用同一套 E4 配置与同一批 {n} 道有库内答案题，但关注维度互补，不能相互替代：")
     lines.append("")
     lines.append("| 维度 | 自研 E4 评测 | RAGAS 评测 |")
     lines.append("|---|---|---|")
@@ -397,7 +416,7 @@ def _generate_report(
     lines.append("| 答案质量 | 要点覆盖率（对照 `key_points` 逐条核验） | `faithfulness`（回答每句是否被上下文支撑，检测幻觉）、`answer_relevancy`（反向生成问题与用户提问的语义相似度，检测答非所问/回避）、`answer_correctness`（对照 `ground_truth` 综合事实 F1 与语义相似度评估答案正确性） |")
     lines.append("| 引用与合规 | 引用正确率、advice / out_of_scope / no_answer 拒答准确率、闲聊路由、事实误拒率 | 不覆盖拒答与路由（RAGAS 评测只跑可答题）；不单独校验引用编号与引用归属 |")
     lines.append("| 性能 | TTFT / 总延迟 / 节点耗时 | 不评估延迟 |")
-    lines.append("| 判分方式 | 规则 + `qwen-flash` LLM-as-a-Judge，围绕项目自有要点与引用格式 | RAGAS 标准提示词与指标公式，LLM Judge 使用 `qwen-flash`，Embeddings 使用本地 `bge-m3` |")
+    lines.append(f"| 判分方式 | 规则 + `qwen-flash` LLM-as-a-Judge，围绕项目自有要点与引用格式 | RAGAS 标准提示词与指标公式，LLM Judge 使用 `{judge_model}`，Embeddings 使用本地 `bge-m3` |")
     lines.append("")
     lines.append("互补关系说明：")
     lines.append("")
@@ -426,10 +445,12 @@ def _generate_report(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="RAGAS 标准指标评测（E4 完整版）")
-    parser.add_argument("--limit", type=int, default=0, help="只跑前 N 题（冒烟小测用），0 表示全量 19 题")
+    parser.add_argument("--limit", type=int, default=0, help="只跑前 N 题（冒烟小测用），0 表示全量")
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET), help="评测集 JSON 路径")
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="ragas_details.csv 与 ragas_report.md 输出目录")
+    parser.add_argument("--judge-model", default=DEFAULT_JUDGE_MODEL, help=f"RAGAS Judge LLM 模型名，默认 {DEFAULT_JUDGE_MODEL}")
     args = parser.parse_args()
+    judge_model = str(args.judge_model or DEFAULT_JUDGE_MODEL).strip()
 
     items = _load_answerable_items(args.dataset)
     if not items:
@@ -464,10 +485,12 @@ def main() -> int:
         warnings.simplefilter("ignore", DeprecationWarning)
         judge_llm = LangchainLLMWrapper(
             ChatOpenAI(
-                model=model_config.LLM_FAST_MODEL,
+                model=judge_model,
                 api_key=model_config.OPENAI_API_KEY,
                 base_url=model_config.OPENAI_API_BASE,
                 temperature=0,
+                request_timeout=120,
+                extra_body={"enable_thinking": False},
             )
         )
     judge_embeddings = _build_embeddings()
@@ -528,7 +551,7 @@ def main() -> int:
 
     # 报告里的 df 需要含 question 与 error 字段（details 已具备）
     report_df = details.copy()
-    _generate_report(report_df, rows, report_path, before, after, args.limit)
+    _generate_report(report_df, rows, report_path, before, after, args.limit, judge_model)
     if count_failed:
         # 计数失败时报告第七节数值不可信，标注提醒
         with open(report_path, "a", encoding="utf-8") as f:
